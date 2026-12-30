@@ -1,9 +1,12 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Bell,
   ChevronLeft,
   ChevronRight,
   Droplets,
+  RefreshCw,
   UtensilsCrossed,
+  X,
 } from 'lucide-react';
 import { WEEKLY_SCHEDULE } from '../data/catalog';
 import {
@@ -29,6 +32,8 @@ interface DashboardViewProps {
   nutritionLogs: NutritionLog[];
   nutritionGoals: NutritionGoals;
   waterByDate: Record<string, number>;
+  isRefreshing?: boolean;
+  onRefresh: () => void;
   onStartSplit: (split: WorkoutSplit) => void;
   onGoToTab: (tab: 'workout' | 'cardio' | 'nutrition') => void;
 }
@@ -41,11 +46,14 @@ export default function DashboardView({
   nutritionLogs,
   nutritionGoals,
   waterByDate,
+  isRefreshing = false,
+  onRefresh,
   onStartSplit,
   onGoToTab,
 }: DashboardViewProps) {
   const calendarDate = useMemo(() => new Date(), []);
   const scheduleScrollRef = useRef<HTMLDivElement | null>(null);
+  const [showNotifications, setShowNotifications] = useState(false);
 
   useEffect(() => {
     const container = scheduleScrollRef.current;
@@ -185,12 +193,175 @@ export default function DashboardView({
     );
   };
 
+  const notifications = useMemo(() => {
+    const items: Array<{ id: string; title: string; detail: string; actionLabel?: string; onAction?: () => void }> = [];
+
+    const todaySlot = WEEKLY_SCHEDULE.find((s) => s.dayIndex === todayDayIndex);
+    const todaySplit = todaySlot?.splitId ? splits.find((s) => s.id === todaySlot.splitId) : null;
+    const trainedToday = history.some((h) => h.date.slice(0, 10) === todayISO);
+    if (todaySplit && !trainedToday) {
+      items.push({
+        id: 'workout-today',
+        title: `Treino de hoje: ${todaySplit.name}`,
+        detail: `${todaySplit.exercises.length} exercícios na ficha.`,
+        actionLabel: 'Iniciar',
+        onAction: () => {
+          setShowNotifications(false);
+          onStartSplit(todaySplit);
+        },
+      });
+    }
+
+    if (waterPct < 80) {
+      const remaining = Math.max(0, nutritionGoals.waterMl - waterToday);
+      items.push({
+        id: 'water',
+        title: 'Hidratação pendente',
+        detail: `Faltam ${remaining} ml para sua meta diária.`,
+        actionLabel: 'Registrar',
+        onAction: () => {
+          setShowNotifications(false);
+          onGoToTab('nutrition');
+        },
+      });
+    }
+
+    if (kcalToday < nutritionGoals.calories * 0.8) {
+      const remaining = Math.max(0, Math.round(nutritionGoals.calories - kcalToday));
+      items.push({
+        id: 'diet',
+        title: 'Meta da dieta em aberto',
+        detail: `Faltam ~${remaining} kcal hoje.`,
+        actionLabel: 'Abrir dieta',
+        onAction: () => {
+          setShowNotifications(false);
+          onGoToTab('nutrition');
+        },
+      });
+    }
+
+    if (recentCardio.length === 0) {
+      items.push({
+        id: 'cardio',
+        title: 'Sem cardio nos últimos 7 dias',
+        detail: 'Que tal registrar uma sessão leve?',
+        actionLabel: 'Registrar',
+        onAction: () => {
+          setShowNotifications(false);
+          onGoToTab('cardio');
+        },
+      });
+    }
+
+    const lastBodyDate = sortedBody.length ? sortedBody[sortedBody.length - 1].date.slice(0, 10) : null;
+    if (!lastBodyDate || lastBodyDate < getDaysAgoISO(7)) {
+      items.push({
+        id: 'body',
+        title: !lastBodyDate ? 'Registre sua primeira pesagem' : 'Pesagem desatualizada',
+        detail: !lastBodyDate
+          ? 'Ajuda a calcular o gasto calórico com precisão.'
+          : 'Última avaliação corporal há mais de 7 dias.',
+        actionLabel: 'Atualizar',
+        onAction: () => {
+          setShowNotifications(false);
+          onGoToTab('nutrition');
+        },
+      });
+    }
+
+    return items;
+  }, [
+    todayDayIndex,
+    splits,
+    history,
+    todayISO,
+    waterPct,
+    waterToday,
+    nutritionGoals.waterMl,
+    nutritionGoals.calories,
+    kcalToday,
+    recentCardio.length,
+    sortedBody,
+    onStartSplit,
+    onGoToTab,
+  ]);
+
   return (
     <div className="space-y-4">
-      <div className="pb-1">
-        <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
+      <div className="relative flex items-center justify-between gap-3 pb-1">
+        <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight truncate">
           Painel de Performance
         </h1>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={onRefresh}
+            disabled={isRefreshing}
+            aria-label="Atualizar dados"
+            title="Atualizar dados da nuvem"
+            className="w-10 h-10 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white flex items-center justify-center transition-colors disabled:opacity-60"
+          >
+            <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-amber-400' : ''}`} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowNotifications((v) => !v)}
+            aria-label="Notificações"
+            title="Notificações"
+            className={`relative w-10 h-10 rounded-xl border flex items-center justify-center transition-colors ${
+              showNotifications
+                ? 'bg-amber-500/15 border-amber-500/50 text-amber-300'
+                : 'bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-300 hover:text-white'
+            }`}
+          >
+            <Bell className="w-4 h-4" />
+            {notifications.length > 0 && (
+              <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-amber-400" />
+            )}
+          </button>
+        </div>
+
+        {showNotifications && (
+          <div className="absolute right-0 top-12 z-30 w-80 max-w-[calc(100vw-2rem)] bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-white">Notificações</h3>
+              <button
+                type="button"
+                onClick={() => setShowNotifications(false)}
+                aria-label="Fechar notificações"
+                className="text-slate-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {notifications.length === 0 ? (
+              <p className="text-xs text-slate-400 py-3 text-center">Tudo em dia hoje!</p>
+            ) : (
+              <div className="divide-y divide-slate-800/80 max-h-72 overflow-y-auto">
+                {notifications.map((n) => (
+                  <div key={n.id} className="py-2.5 flex items-start justify-between gap-2.5">
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-white">{n.title}</div>
+                      <div className="text-[11px] text-slate-400 mt-0.5">{n.detail}</div>
+                    </div>
+                    {n.actionLabel && n.onAction && (
+                      <button
+                        type="button"
+                        onClick={n.onAction}
+                        className="text-[11px] font-semibold text-amber-400 hover:text-amber-300 shrink-0 whitespace-nowrap"
+                      >
+                        {n.actionLabel}
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* KPI Grid */}

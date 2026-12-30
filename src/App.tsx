@@ -904,6 +904,8 @@ export default function App() {
             nutritionLogs={nutritionLogs}
             nutritionGoals={nutritionGoals}
             waterByDate={waterByDate}
+            isRefreshing={syncStatus === 'syncing' || syncStatus === 'connecting'}
+            onRefresh={handlePullFromCloud}
             onStartSplit={(split) => handleStartWorkout(split, 'good', '')}
             onGoToTab={(t) => setActiveTab(t)}
           />
@@ -913,6 +915,11 @@ export default function App() {
           <WorkoutView
             splits={splits}
             history={history}
+            cardioLogs={cardioLogs}
+            bodyMetrics={bodyMetrics}
+            nutritionLogs={nutritionLogs}
+            nutritionGoals={nutritionGoals}
+            waterByDate={waterByDate}
             dropReasons={dropReasons}
             activeWorkout={activeWorkout}
             currentWeightKg={currentWeightKg}

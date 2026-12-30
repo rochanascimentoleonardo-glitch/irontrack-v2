@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
+  AlertCircle,
   AlertTriangle,
   Check,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Clock,
@@ -13,6 +15,7 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
+  Target,
   Trash2,
   TrendingDown,
   TrendingUp,
@@ -31,8 +34,12 @@ import {
 import { MOOD_OPTIONS, SET_TYPE_LABELS } from '../data/catalog';
 import {
   ActiveWorkout,
+  BodyMetric,
+  CardioLog,
   DropReasonMap,
   ExerciseItem,
+  NutritionGoals,
+  NutritionLog,
   SetType,
   SubstituteModalState,
   WorkoutRecord,
@@ -47,10 +54,16 @@ import {
   getDemandBadgeClass,
   getYoutubeEmbedUrl,
 } from '../utils/metrics';
+import { buildWeeklyAnalysis } from '../utils/weeklyAnalysis';
 
 interface WorkoutViewProps {
   splits: WorkoutSplit[];
   history: WorkoutRecord[];
+  cardioLogs: CardioLog[];
+  bodyMetrics: BodyMetric[];
+  nutritionLogs: NutritionLog[];
+  nutritionGoals: NutritionGoals;
+  waterByDate: Record<string, number>;
   dropReasons: DropReasonMap;
   activeWorkout: ActiveWorkout | null;
   currentWeightKg: number;
@@ -80,6 +93,11 @@ interface WorkoutViewProps {
 export default function WorkoutView({
   splits,
   history,
+  cardioLogs,
+  bodyMetrics,
+  nutritionLogs,
+  nutritionGoals,
+  waterByDate,
   dropReasons,
   activeWorkout,
   currentWeightKg,
@@ -253,6 +271,20 @@ export default function WorkoutView({
       })
       .sort((a, b) => (b.latest.date || '').localeCompare(a.latest.date || ''));
   }, [history, currentWeightKg, dropReasons]);
+
+  const weeklyAnalysis = useMemo(
+    () =>
+      buildWeeklyAnalysis({
+        history,
+        cardioLogs,
+        bodyMetrics,
+        nutritionLogs,
+        nutritionGoals,
+        waterByDate,
+        currentWeightKg,
+      }),
+    [history, cardioLogs, bodyMetrics, nutritionLogs, nutritionGoals, waterByDate, currentWeightKg]
+  );
 
   const openVideo = (splitId: string, ex: ExerciseItem) => {
     setVideoModal({ splitId, ex });
@@ -1103,112 +1135,302 @@ export default function WorkoutView({
       )}
 
       {subTab === 'personal' && (
-        <section className="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-4 sm:p-5 space-y-4">
-          <div className="flex items-center gap-2">
-            <Activity className="w-4 h-4 text-emerald-400" />
-            <h2 className="text-base font-bold text-white">Personal Virtual</h2>
-          </div>
+        <div className="space-y-4">
+          {/* Análise Semanal Completa (7 dias vs 7 dias anteriores) */}
+          <section className="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-4 sm:p-5 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+              <div className="relative shrink-0 self-start sm:self-center" style={{ width: 82, height: 82 }}>
+                <svg width={82} height={82} className="-rotate-90">
+                  <circle cx={41} cy={41} r={34} fill="none" stroke="#1e293b" strokeWidth={7} />
+                  <circle
+                    cx={41}
+                    cy={41}
+                    r={34}
+                    fill="none"
+                    stroke={
+                      weeklyAnalysis.score >= 80
+                        ? '#10b981'
+                        : weeklyAnalysis.score >= 60
+                          ? '#f59e0b'
+                          : weeklyAnalysis.score > 0
+                            ? '#f43f5e'
+                            : '#334155'
+                    }
+                    strokeWidth={7}
+                    strokeLinecap="round"
+                    strokeDasharray={2 * Math.PI * 34}
+                    strokeDashoffset={
+                      2 * Math.PI * 34 -
+                      (Math.min(100, Math.max(0, weeklyAnalysis.score)) / 100) * (2 * Math.PI * 34)
+                    }
+                    className="transition-all duration-300"
+                  />
+                </svg>
+                <div className="absolute inset-0 flex flex-col items-center justify-center">
+                  <span className="font-mono text-xl font-bold text-white tabular-nums leading-none">
+                    {weeklyAnalysis.score}
+                  </span>
+                  <span className="text-[9px] text-slate-400 mt-0.5">/ 100</span>
+                </div>
+              </div>
 
-          {coachInsights.length === 0 ? (
-            <div className="text-center py-8 text-xs text-slate-500 border border-dashed border-slate-800 rounded-xl">
-              Registre treinos para receber análises por divisão.
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {coachInsights.map((item) => {
-                const isDrop = item.deltaPct !== null && item.deltaPct < -3;
-                const isUp = item.deltaPct !== null && item.deltaPct > 3;
-                const isEditing = editingReasonId === item.latest.id;
-
-                return (
-                  <div
-                    key={item.splitName}
-                    className="bg-slate-950/70 border border-slate-800/90 rounded-xl p-3.5 flex flex-col justify-between gap-2.5"
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-base sm:text-lg font-bold text-white">
+                    Análise Semanal (7 dias)
+                  </h2>
+                  <span
+                    className={`px-2 py-0.5 rounded-md border text-[10px] font-bold ${
+                      weeklyAnalysis.rating === 'Excelente'
+                        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35'
+                        : weeklyAnalysis.rating === 'Boa'
+                          ? 'bg-amber-500/15 text-amber-300 border-amber-500/35'
+                          : weeklyAnalysis.rating === 'Sem dados'
+                            ? 'bg-slate-800 text-slate-400 border-slate-700'
+                            : 'bg-rose-500/15 text-rose-300 border-rose-500/35'
+                    }`}
                   >
-                    <div>
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="text-sm font-semibold text-white">{item.splitName}</span>
-                        <span
-                          className={`px-2 py-0.5 rounded-md border text-[11px] font-bold shrink-0 ${getDemandBadgeClass(
-                            item.latestMetrics.demand.level
-                          )}`}
-                        >
-                          {item.latestMetrics.demand.level} ({item.latestMetrics.demand.score})
-                        </span>
-                      </div>
-                      <div className="text-xs text-slate-400 mt-1 tabular-nums">
-                        {formatDateBR(item.latest.date)} · {item.latestMetrics.completedSets} séries ·{' '}
-                        {item.latestMetrics.totalVolume.toLocaleString('pt-BR')} kg · ~
-                        {item.latestMetrics.estimatedCalories} kcal
-                      </div>
-                    </div>
-
-                    {item.deltaPct !== null ? (
-                      <div className="flex items-center gap-1.5 text-xs font-medium">
-                        {isUp && <TrendingUp className="w-3.5 h-3.5 text-emerald-400" />}
-                        {isDrop && <TrendingDown className="w-3.5 h-3.5 text-rose-400" />}
-                        <span
-                          className={
-                            isUp
-                              ? 'text-emerald-400'
-                              : isDrop
-                              ? 'text-rose-400'
-                              : 'text-slate-300'
-                          }
-                        >
-                          {item.deltaPct > 0 ? `+${item.deltaPct}%` : `${item.deltaPct}%`} vs
-                          anterior
-                        </span>
-                      </div>
-                    ) : (
-                      <div className="text-xs text-slate-500">Primeira sessão registrada</div>
-                    )}
-
-                    {isDrop && !isEditing && (
-                      <div className="pt-1 border-t border-slate-800/80 flex items-center justify-between gap-2">
-                        <span className="text-[11px] text-slate-400 truncate">
-                          {item.reason ? `Motivo: ${item.reason}` : 'Registrar motivo da queda?'}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingReasonId(item.latest.id);
-                            setReasonDraft(item.reason);
-                          }}
-                          className="text-[11px] font-semibold text-amber-400 hover:text-amber-300 shrink-0"
-                        >
-                          {item.reason ? 'Editar' : 'Anotar'}
-                        </button>
-                      </div>
-                    )}
-
-                    {isEditing && (
-                      <div className="pt-1 border-t border-slate-800/80 flex gap-1.5">
-                        <input
-                          type="text"
-                          value={reasonDraft}
-                          onChange={(e) => setReasonDraft(e.target.value)}
-                          placeholder="Ex: Sono ruim, cansaço..."
-                          className="flex-1 min-w-0 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white focus:outline-none focus:border-amber-500"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onSaveDropReason(item.latest.id, reasonDraft.trim());
-                            setEditingReasonId(null);
-                          }}
-                          className="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 text-xs font-bold"
-                        >
-                          OK
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+                    {weeklyAnalysis.rating}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-400 tabular-nums">
+                  {weeklyAnalysis.periodLabel} · vs {weeklyAnalysis.prevPeriodLabel}
+                </p>
+                <p className="text-xs text-slate-200 leading-relaxed pt-0.5">
+                  {weeklyAnalysis.summary}
+                </p>
+              </div>
             </div>
-          )}
-        </section>
+
+            {/* Comparison KPI Row */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+              <div className="bg-slate-950/70 border border-slate-800/90 rounded-xl p-3">
+                <div className="text-[11px] text-slate-400">Treinos</div>
+                <div className="mt-1 font-mono text-lg font-bold text-white tabular-nums">
+                  {weeklyAnalysis.current.workoutCount}
+                  <span className="text-xs font-normal text-slate-400 ml-1">sessões</span>
+                </div>
+                <div className="mt-1 text-[11px] text-slate-400 tabular-nums">
+                  {weeklyAnalysis.current.totalVolume.toLocaleString('pt-BR')} kg
+                  {weeklyAnalysis.volumeDeltaPct !== null && (
+                    <span
+                      className={`ml-1 font-semibold ${
+                        weeklyAnalysis.volumeDeltaPct >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                      }`}
+                    >
+                      ({weeklyAnalysis.volumeDeltaPct >= 0 ? '+' : ''}
+                      {weeklyAnalysis.volumeDeltaPct}%)
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="bg-slate-950/70 border border-slate-800/90 rounded-xl p-3">
+                <div className="text-[11px] text-slate-400">Cardio</div>
+                <div className="mt-1 font-mono text-lg font-bold text-sky-400 tabular-nums">
+                  {weeklyAnalysis.current.cardioMinutes}
+                  <span className="text-xs font-normal text-slate-400 ml-1">min</span>
+                </div>
+                <div className="mt-1 text-[11px] text-slate-400 tabular-nums">
+                  {weeklyAnalysis.current.cardioCount} sessões · {weeklyAnalysis.current.cardioKcal} kcal
+                </div>
+              </div>
+
+              <div className="bg-slate-950/70 border border-slate-800/90 rounded-xl p-3">
+                <div className="text-[11px] text-slate-400">Dieta média</div>
+                <div className="mt-1 font-mono text-lg font-bold text-emerald-400 tabular-nums">
+                  {weeklyAnalysis.current.dietDaysLogged > 0
+                    ? `${weeklyAnalysis.current.avgDietAdherence}%`
+                    : '--'}
+                </div>
+                <div className="mt-1 text-[11px] text-slate-400 tabular-nums">
+                  {weeklyAnalysis.current.dietDaysLogged > 0
+                    ? `${weeklyAnalysis.current.avgKcal} kcal · P ${weeklyAnalysis.current.avgProtein}g (${weeklyAnalysis.current.dietDaysLogged}/7d)`
+                    : 'Sem registros'}
+                </div>
+              </div>
+
+              <div className="bg-slate-950/70 border border-slate-800/90 rounded-xl p-3">
+                <div className="text-[11px] text-slate-400">Água & Corpo</div>
+                <div className="mt-1 font-mono text-lg font-bold text-white tabular-nums">
+                  {weeklyAnalysis.body.latestWeight !== null
+                    ? `${weeklyAnalysis.body.latestWeight.toFixed(1)} kg`
+                    : '--'}
+                </div>
+                <div className="mt-1 text-[11px] text-slate-400 tabular-nums">
+                  {weeklyAnalysis.current.waterDaysLogged > 0
+                    ? `${weeklyAnalysis.current.avgWaterMl} ml/dia`
+                    : 'Sem água'}
+                  {weeklyAnalysis.body.weightDelta !== null && (
+                    <span className="ml-1">
+                      · {weeklyAnalysis.body.weightDelta >= 0 ? '+' : ''}
+                      {weeklyAnalysis.body.weightDelta} kg
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Structured Feedbacks */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+              <div className="bg-emerald-500/8 border border-emerald-500/25 rounded-xl p-3.5 space-y-2">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-300">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>Pontos positivos</span>
+                </div>
+                {weeklyAnalysis.strengths.length > 0 ? (
+                  <ul className="space-y-1.5 text-xs text-slate-200 leading-relaxed">
+                    {weeklyAnalysis.strengths.map((txt, idx) => (
+                      <li key={idx}>• {txt}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-xs text-slate-400">
+                    Continue registrando seus dias para destacar suas conquistas.
+                  </p>
+                )}
+              </div>
+
+              <div className="bg-amber-500/8 border border-amber-500/25 rounded-xl p-3.5 space-y-2">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-amber-300">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>Pontos de atenção</span>
+                </div>
+                {weeklyAnalysis.alerts.length > 0 ? (
+                  <ul className="space-y-1.5 text-xs text-slate-200 leading-relaxed">
+                    {weeklyAnalysis.alerts.map((txt, idx) => (
+                      <li key={idx}>• {txt}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-xs text-slate-400">
+                    Nenhum alerta crítico identificado nesta semana.
+                  </p>
+                )}
+              </div>
+
+              <div className="bg-sky-500/8 border border-sky-500/25 rounded-xl p-3.5 space-y-2">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-sky-300">
+                  <Target className="w-4 h-4 shrink-0" />
+                  <span>Próximos 7 dias</span>
+                </div>
+                <ul className="space-y-1.5 text-xs text-slate-200 leading-relaxed">
+                  {weeklyAnalysis.actions.map((txt, idx) => (
+                    <li key={idx}>• {txt}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </section>
+
+          {/* Análise por Divisão */}
+          <section className="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-4 sm:p-5 space-y-4">
+            <div className="flex items-center gap-2">
+              <Activity className="w-4 h-4 text-emerald-400" />
+              <h2 className="text-base font-bold text-white">Evolução por divisão</h2>
+            </div>
+
+            {coachInsights.length === 0 ? (
+              <div className="text-center py-8 text-xs text-slate-500 border border-dashed border-slate-800 rounded-xl">
+                Registre treinos para receber análises por divisão.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {coachInsights.map((item) => {
+                  const isDrop = item.deltaPct !== null && item.deltaPct < -3;
+                  const isUp = item.deltaPct !== null && item.deltaPct > 3;
+                  const isEditing = editingReasonId === item.latest.id;
+
+                  return (
+                    <div
+                      key={item.splitName}
+                      className="bg-slate-950/70 border border-slate-800/90 rounded-xl p-3.5 flex flex-col justify-between gap-2.5"
+                    >
+                      <div>
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="text-sm font-semibold text-white">{item.splitName}</span>
+                          <span
+                            className={`px-2 py-0.5 rounded-md border text-[11px] font-bold shrink-0 ${getDemandBadgeClass(
+                              item.latestMetrics.demand.level
+                            )}`}
+                          >
+                            {item.latestMetrics.demand.level} ({item.latestMetrics.demand.score})
+                          </span>
+                        </div>
+                        <div className="text-xs text-slate-400 mt-1 tabular-nums">
+                          {formatDateBR(item.latest.date)} · {item.latestMetrics.completedSets} séries ·{' '}
+                          {item.latestMetrics.totalVolume.toLocaleString('pt-BR')} kg · ~
+                          {item.latestMetrics.estimatedCalories} kcal
+                        </div>
+                      </div>
+
+                      {item.deltaPct !== null ? (
+                        <div className="flex items-center gap-1.5 text-xs font-medium">
+                          {isUp && <TrendingUp className="w-3.5 h-3.5 text-emerald-400" />}
+                          {isDrop && <TrendingDown className="w-3.5 h-3.5 text-rose-400" />}
+                          <span
+                            className={
+                              isUp
+                                ? 'text-emerald-400'
+                                : isDrop
+                                ? 'text-rose-400'
+                                : 'text-slate-300'
+                            }
+                          >
+                            {item.deltaPct > 0 ? `+${item.deltaPct}%` : `${item.deltaPct}%`} vs
+                            anterior
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="text-xs text-slate-500">Primeira sessão registrada</div>
+                      )}
+
+                      {isDrop && !isEditing && (
+                        <div className="pt-1 border-t border-slate-800/80 flex items-center justify-between gap-2">
+                          <span className="text-[11px] text-slate-400 truncate">
+                            {item.reason ? `Motivo: ${item.reason}` : 'Registrar motivo da queda?'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingReasonId(item.latest.id);
+                              setReasonDraft(item.reason);
+                            }}
+                            className="text-[11px] font-semibold text-amber-400 hover:text-amber-300 shrink-0"
+                          >
+                            {item.reason ? 'Editar' : 'Anotar'}
+                          </button>
+                        </div>
+                      )}
+
+                      {isEditing && (
+                        <div className="pt-1 border-t border-slate-800/80 flex gap-1.5">
+                          <input
+                            type="text"
+                            value={reasonDraft}
+                            onChange={(e) => setReasonDraft(e.target.value)}
+                            placeholder="Ex: Sono ruim, cansaço..."
+                            className="flex-1 min-w-0 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white focus:outline-none focus:border-amber-500"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onSaveDropReason(item.latest.id, reasonDraft.trim());
+                              setEditingReasonId(null);
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 text-xs font-bold"
+                          >
+                            OK
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </div>
       )}
 
       {/* Add Exercise Modal */}
