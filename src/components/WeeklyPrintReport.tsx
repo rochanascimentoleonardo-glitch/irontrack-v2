@@ -27,13 +27,10 @@ export default function WeeklyPrintReport({
   const latestWeight = sortedBody.length ? sortedBody[sortedBody.length - 1].weight : 75;
 
   const totalVolume = recentWorkouts.reduce((acc, w) => acc + (Number(w.totalVolume) || 0), 0);
-  const totalWorkoutKcal = recentWorkouts.reduce((acc, w) => {
-    const kcal =
-      Number(w.estimatedCalories) > 0
-        ? Number(w.estimatedCalories)
-        : computeWorkoutMetrics(w, latestWeight).estimatedCalories;
-    return acc + kcal;
-  }, 0);
+  const totalWorkoutKcal = recentWorkouts.reduce(
+    (acc, w) => acc + computeWorkoutMetrics(w, latestWeight).estimatedCalories,
+    0
+  );
   const totalCardioMin = recentCardio.reduce((acc, c) => acc + (Number(c.duration) || 0), 0);
   const totalCardioKcal = recentCardio.reduce((acc, c) => acc + (Number(c.calories) || 0), 0);
   const loggedDays = new Set(recentNutrition.map((n) => n.date.slice(0, 10))).size || 1;
@@ -101,7 +98,7 @@ export default function WeeklyPrintReport({
             recentWorkouts.map((w) => {
               const m = computeWorkoutMetrics(w, latestWeight);
               const demand = w.demand || m.demand;
-              const kcal = Number(w.estimatedCalories) > 0 ? Number(w.estimatedCalories) : m.estimatedCalories;
+              const kcal = m.estimatedCalories;
               return (
                 <tr key={w.id} className="border-b border-slate-200">
                   <td className="py-2 pr-3">{formatDateBR(w.date)}</td>

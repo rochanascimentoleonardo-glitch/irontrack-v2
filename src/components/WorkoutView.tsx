@@ -55,6 +55,7 @@ import {
   formatDateBR,
   formatTimer,
   getDemandBadgeClass,
+  getExerciseSubstitutionInfo,
   getYoutubeEmbedUrl,
 } from '../utils/metrics';
 import { buildWeeklyAnalysis } from '../utils/weeklyAnalysis';
@@ -842,17 +843,6 @@ export default function WorkoutView({
           </button>
           <button
             type="button"
-            onClick={() => setSubTab('history')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
-              subTab === 'history'
-                ? 'bg-amber-500 text-slate-950'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            Histórico
-          </button>
-          <button
-            type="button"
             onClick={() => setSubTab('personal')}
             className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
               subTab === 'personal'
@@ -861,6 +851,17 @@ export default function WorkoutView({
             }`}
           >
             Personal
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('history')}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+              subTab === 'history'
+                ? 'bg-amber-500 text-slate-950'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            Histórico
           </button>
         </div>
       </div>
@@ -1603,6 +1604,27 @@ function EditWorkoutModal({
   const [duration, setDuration] = useState(String(workout.durationMinutes || 45));
   const [notes, setNotes] = useState(workout.notes || '');
   const [exercises, setExercises] = useState(workout.exercises || []);
+  const [subExIdx, setSubExIdx] = useState<number | null>(null);
+  const [customSubName, setCustomSubName] = useState('');
+
+  const applySubstitute = (exIdx: number, newName: string, newVideoUrl?: string) => {
+    const clean = newName.trim();
+    if (!clean) return;
+    setExercises((prev) =>
+      prev.map((ex, i) =>
+        i !== exIdx
+          ? ex
+          : {
+              ...ex,
+              name: clean,
+              substitutedFrom: ex.name,
+              videoUrl: newVideoUrl !== undefined ? newVideoUrl : ex.videoUrl,
+            }
+      )
+    );
+    setSubExIdx(null);
+    setCustomSubName('');
+  };
 
   const updateSet = (
     exIdx: number,
@@ -1755,9 +1777,76 @@ function EditWorkoutModal({
           </div>
 
           <div className="space-y-3">
-            {exercises.map((ex, exIdx) => (
+            {exercises.map((ex, exIdx) => {
+              const isSubOpen = subExIdx === exIdx;
+              const subInfo = isSubOpen ? getExerciseSubstitutionInfo(ex.name) : null;
+              return (
               <div key={`${ex.id}-${exIdx}`} className="bg-slate-950/60 border border-slate-800 rounded-xl p-3 space-y-2">
-                <div className="text-xs font-bold text-white">{ex.name}</div>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-white">{ex.name}</div>
+                    {ex.substitutedFrom && (
+                      <div className="text-[10px] text-amber-400/90 mt-0.5">
+                        Substituiu: {ex.substitutedFrom}
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSubExIdx(isSubOpen ? null : exIdx);
+                      setCustomSubName('');
+                    }}
+                    className={`h-7 px-2 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 transition-colors ${
+                      isSubOpen
+                        ? 'bg-amber-500/20 border-amber-500/50 text-amber-300'
+                        : 'bg-slate-900 border-slate-700 text-slate-300 hover:text-amber-300 hover:border-amber-500/40'
+                    }`}
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    Substituir
+                  </button>
+                </div>
+
+                {isSubOpen && subInfo && (
+                  <div className="bg-slate-900/90 border border-amber-500/30 rounded-xl p-2.5 space-y-2">
+                    <div className="text-[11px] text-amber-300 font-medium">
+                      Alternativas para {subInfo.muscleGroup}
+                    </div>
+                    {subInfo.options.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {subInfo.options.map((opt) => (
+                          <button
+                            key={opt.name}
+                            type="button"
+                            onClick={() => applySubstitute(exIdx, opt.name, opt.videoUrl)}
+                            className="px-2.5 py-1 rounded-lg bg-slate-950 hover:bg-amber-500/15 border border-slate-700 hover:border-amber-500/40 text-[11px] text-slate-200 transition-colors"
+                          >
+                            {opt.name}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    <div className="flex gap-1.5 pt-1">
+                      <input
+                        type="text"
+                        value={customSubName}
+                        onChange={(e) => setCustomSubName(e.target.value)}
+                        placeholder="Ou digite outro exercício..."
+                        className="flex-1 min-w-0 h-8 bg-slate-950 border border-slate-700 rounded-lg px-2 text-xs text-white focus:outline-none focus:border-amber-500"
+                      />
+                      <button
+                        type="button"
+                        disabled={!customSubName.trim()}
+                        onClick={() => applySubstitute(exIdx, customSubName)}
+                        className="h-8 px-3 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-950 text-xs font-bold shrink-0"
+                      >
+                        Aplicar
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 <div className="space-y-1.5">
                   {ex.sets.map((s, sIdx) => (
                     <div key={`${s.id}-${sIdx}`} className="grid grid-cols-12 gap-1.5 items-center">
@@ -1817,7 +1906,8 @@ function EditWorkoutModal({
                   <Plus className="w-3 h-3" /> Adicionar série
                 </button>
               </div>
-            ))}
+              );
+            })}
           </div>
         </div>
 

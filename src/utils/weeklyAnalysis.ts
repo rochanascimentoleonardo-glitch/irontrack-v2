@@ -91,7 +91,7 @@ const summarizePeriod = (
     const m = computeWorkoutMetrics(w, currentWeightKg);
     totalVolume += m.totalVolume;
     totalSets += m.completedSets;
-    workoutKcal += Number(w.estimatedCalories) > 0 ? Number(w.estimatedCalories) : m.estimatedCalories;
+    workoutKcal += m.estimatedCalories;
     scoreSum += w.demand?.score ?? m.demand.score;
   });
 

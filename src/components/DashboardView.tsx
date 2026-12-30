@@ -90,13 +90,10 @@ export default function DashboardView({
     [history, sevenDaysAgo]
   );
   const weeklyVolume = recentWorkouts.reduce((acc, h) => acc + (Number(h.totalVolume) || 0), 0);
-  const weeklyWorkoutKcal = recentWorkouts.reduce((acc, h) => {
-    const kcal =
-      Number(h.estimatedCalories) > 0
-        ? Number(h.estimatedCalories)
-        : computeWorkoutMetrics(h, latestWeight).estimatedCalories;
-    return acc + kcal;
-  }, 0);
+  const weeklyWorkoutKcal = recentWorkouts.reduce(
+    (acc, h) => acc + computeWorkoutMetrics(h, latestWeight).estimatedCalories,
+    0
+  );
 
   const highest1RM = useMemo(() => {
     let best = { value: 0, exercise: '--' };

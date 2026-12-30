@@ -114,7 +114,7 @@ export default function NutritionView({
         id: h.id,
         splitName: h.splitName,
         demand: h.demand || m.demand,
-        calories: Number(h.estimatedCalories) > 0 ? Number(h.estimatedCalories) : m.estimatedCalories,
+        calories: m.estimatedCalories,
       };
     });
     const workoutKcal = Math.round(workoutDetails.reduce((a, w) => a + w.calories, 0));
@@ -246,21 +246,21 @@ export default function NutritionView({
           </button>
           <button
             type="button"
-            onClick={() => setSubTab('history')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
-              subTab === 'history' ? 'bg-emerald-500 text-slate-950' : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            Histórico
-          </button>
-          <button
-            type="button"
             onClick={() => setSubTab('body')}
             className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
               subTab === 'body' ? 'bg-emerald-500 text-slate-950' : 'text-slate-400 hover:text-white'
             }`}
           >
             Corpo & Saúde
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('history')}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+              subTab === 'history' ? 'bg-emerald-500 text-slate-950' : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            Histórico
           </button>
         </div>
       </div>

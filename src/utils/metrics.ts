@@ -82,7 +82,7 @@ export const evaluateWorkoutDemand = ({
     return {
       level: 'Leve',
       score: 0,
-      met: 3.5,
+      met: 2.0,
       density: 0,
       setsPerMin: 0,
       effectiveMinutes: rawMins,
@@ -90,8 +90,8 @@ export const evaluateWorkoutDemand = ({
   }
 
   // Clamp effective duration to avoid skewed estimates if timer was forgotten or sets logged fast
-  let effMins = rawMins < 10 ? Math.max(rawMins, sets * 2) : rawMins;
-  effMins = Math.min(effMins, sets * 4.5);
+  let effMins = rawMins < 10 ? Math.max(rawMins, sets * 1.5) : rawMins;
+  effMins = Math.min(effMins, sets * 3.2);
 
   const density = vol / effMins;
   const setsPerMin = sets / effMins;
@@ -104,14 +104,16 @@ export const evaluateWorkoutDemand = ({
 
   const score = Math.round(Math.min(100, setsPts + volPts + densityPts + pacePts));
 
+  // Net MET above resting expenditure (gross MET - 1.0) to avoid double-counting BMR
+  // and reflect rest intervals inherent to resistance training.
   let level: DemandLevel = 'Leve';
-  let met = 3.5;
+  let met = 2.0;
   if (score >= 68) {
     level = 'Pesado';
-    met = 6.5;
+    met = 4.0;
   } else if (score >= 42) {
     level = 'Moderado';
-    met = 5.0;
+    met = 3.0;
   }
 
   return {
@@ -127,7 +129,7 @@ export const evaluateWorkoutDemand = ({
 export const estimateWorkoutCalories = ({
   durationMinutes = 0,
   weightKg = 75,
-  met = 5.0,
+  met = 3.0,
   completedSets = 0,
 }: {
   durationMinutes?: number;
@@ -140,8 +142,8 @@ export const estimateWorkoutCalories = ({
   const w = Number(weightKg) > 0 ? Number(weightKg) : 75;
   if (sets <= 0) return 0;
 
-  let effMins = mins < 10 ? Math.max(mins, sets * 2) : mins;
-  effMins = Math.min(effMins, sets * 4.5);
+  let effMins = mins < 10 ? Math.max(mins, sets * 1.5) : mins;
+  effMins = Math.min(effMins, sets * 3.2);
   return Math.round(met * w * (effMins / 60));
 };
 

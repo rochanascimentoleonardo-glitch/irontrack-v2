@@ -267,10 +267,7 @@ export default function SettingsView({
             {sortedHistory.map((item) => {
               const m = computeWorkoutMetrics(item, currentWeightKg);
               const demand = item.demand || m.demand;
-              const kcal =
-                Number(item.estimatedCalories) > 0
-                  ? Number(item.estimatedCalories)
-                  : m.estimatedCalories;
+              const kcal = m.estimatedCalories;
 
               return (
                 <div
