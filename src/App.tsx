@@ -28,10 +28,6 @@ import {
   testConnection,
 } from './firebase';
 import {
-  createInitialBodyMetrics,
-  createInitialCardio,
-  createInitialHistory,
-  createInitialNutrition,
   DEFAULT_NUTRITION_GOALS,
   DEFAULT_SPLITS,
   STORAGE_KEY,
@@ -72,12 +68,12 @@ interface PersistedState {
 
 const buildSeedState = (): PersistedState => ({
   splits: DEFAULT_SPLITS,
-  history: createInitialHistory(),
-  cardioLogs: createInitialCardio(),
-  bodyMetrics: createInitialBodyMetrics(),
-  nutritionLogs: createInitialNutrition(),
+  history: [],
+  cardioLogs: [],
+  bodyMetrics: [],
+  nutritionLogs: [],
   nutritionGoals: DEFAULT_NUTRITION_GOALS,
-  waterByDate: { [getTodayISO()]: 1750 },
+  waterByDate: {},
   customFoods: [],
   dropReasons: {},
 });
@@ -96,10 +92,7 @@ const normalizePersistedState = (parsed: Partial<PersistedState>): PersistedStat
     splits: normalizedSplits,
     history: normalizedHistory,
     cardioLogs: Array.isArray(parsed.cardioLogs) ? parsed.cardioLogs : [],
-    bodyMetrics:
-      Array.isArray(parsed.bodyMetrics) && parsed.bodyMetrics.length
-        ? parsed.bodyMetrics
-        : createInitialBodyMetrics(),
+    bodyMetrics: Array.isArray(parsed.bodyMetrics) ? parsed.bodyMetrics : [],
     nutritionLogs: Array.isArray(parsed.nutritionLogs) ? parsed.nutritionLogs : [],
     nutritionGoals: { ...DEFAULT_NUTRITION_GOALS, ...(parsed.nutritionGoals || {}) },
     waterByDate: parsed.waterByDate && typeof parsed.waterByDate === 'object' ? parsed.waterByDate : {},
@@ -793,8 +786,12 @@ export default function App() {
     reader.onload = () => {
       try {
         const data = JSON.parse(String(reader.result)) as Partial<ExportPayload>;
-        if (Array.isArray(data.splits)) setSplits(data.splits);
-        if (Array.isArray(data.history)) setHistory(data.history);
+        if (Array.isArray(data.splits) && data.splits.length) {
+          setSplits(data.splits.map((s) => ({ ...s, name: stripSplitSubtitle(s.name), focus: '' })));
+        }
+        if (Array.isArray(data.history)) {
+          setHistory(data.history.map((h) => ({ ...h, splitName: stripSplitSubtitle(h.splitName) })));
+        }
         if (Array.isArray(data.cardioLogs)) setCardioLogs(data.cardioLogs);
         if (Array.isArray(data.bodyMetrics)) setBodyMetrics(data.bodyMetrics);
         if (Array.isArray(data.nutritionLogs)) setNutritionLogs(data.nutritionLogs);
@@ -822,7 +819,7 @@ export default function App() {
     setCustomFoods(seed.customFoods);
     setDropReasons(seed.dropReasons);
     setActiveWorkout(null);
-    showToast('Dados iniciais restaurados.', 'info');
+    showToast('Registros limpos. Fichas padrão mantidas.', 'info');
   };
 
   return (

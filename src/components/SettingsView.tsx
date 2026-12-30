@@ -248,8 +248,8 @@ export default function SettingsView({
           className="bg-slate-900/90 hover:bg-rose-500/10 border border-slate-800 hover:border-rose-500/30 rounded-2xl p-4 text-left transition-colors space-y-1.5"
         >
           <RotateCcw className="w-5 h-5 text-rose-400" />
-          <div className="text-sm font-bold text-white">Restaurar padrão</div>
-          <div className="text-xs text-slate-400">Volta às fichas e dados iniciais</div>
+          <div className="text-sm font-bold text-white">Limpar registros</div>
+          <div className="text-xs text-slate-400">Zera histórico e mantém as fichas</div>
         </button>
       </div>
 

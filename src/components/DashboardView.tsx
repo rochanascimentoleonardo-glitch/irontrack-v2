@@ -64,7 +64,8 @@ export default function DashboardView({
     () => [...bodyMetrics].sort((a, b) => a.date.localeCompare(b.date)),
     [bodyMetrics]
   );
-  const latestWeight = sortedBody.length ? sortedBody[sortedBody.length - 1].weight : 75;
+  const hasWeight = sortedBody.length > 0;
+  const latestWeight = hasWeight ? sortedBody[sortedBody.length - 1].weight : 75;
   const prevWeight = sortedBody.length >= 2 ? sortedBody[sortedBody.length - 2].weight : latestWeight;
   const weightDelta = Number((latestWeight - prevWeight).toFixed(1));
 
@@ -197,11 +198,17 @@ export default function DashboardView({
         <div className="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-4 sm:p-5">
           <div className="text-xs text-slate-400">Peso atual</div>
           <div className="mt-2 flex items-baseline gap-1.5 tabular-nums font-mono">
-            <span className="text-2xl sm:text-3xl font-bold text-white">{latestWeight.toFixed(1)}</span>
-            <span className="text-xs text-slate-400">kg</span>
+            <span className="text-2xl sm:text-3xl font-bold text-white">
+              {hasWeight ? latestWeight.toFixed(1) : '--'}
+            </span>
+            {hasWeight && <span className="text-xs text-slate-400">kg</span>}
           </div>
           <div className="mt-2 text-xs text-slate-400 tabular-nums">
-            {weightDelta > 0 ? `+${weightDelta}` : weightDelta} kg desde última pesagem
+            {!hasWeight
+              ? 'Nenhuma pesagem registrada'
+              : sortedBody.length >= 2
+                ? `${weightDelta > 0 ? `+${weightDelta}` : weightDelta} kg desde última pesagem`
+                : 'Primeira pesagem registrada'}
           </div>
         </div>
 
