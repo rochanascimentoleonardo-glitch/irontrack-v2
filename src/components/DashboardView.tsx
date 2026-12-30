@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Award,
   Bell,
   ChevronLeft,
   ChevronRight,
@@ -141,6 +142,23 @@ export default function DashboardView({
   const todayISO = getTodayISO();
   const todayDayIndex = new Date().getDay();
   const monthLabel = calendarDate.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+
+  const weekTrainedByDay = useMemo(() => {
+    const now = new Date();
+    const offsetToMonday = (now.getDay() + 6) % 7;
+    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - offsetToMonday);
+    const byDayIndex = new Map<number, WorkoutRecord[]>();
+
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
+      const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const matched = history.filter((h) => h.date.slice(0, 10) === iso);
+      if (matched.length > 0) {
+        byDayIndex.set(d.getDay(), matched);
+      }
+    }
+    return byDayIndex;
+  }, [history]);
 
   const todayLogs = nutritionLogs.filter((n) => n.date.slice(0, 10) === todayISO);
   const kcalToday = todayLogs.reduce((acc, n) => acc + (Number(n.kcal) || 0), 0);
@@ -487,6 +505,8 @@ export default function DashboardView({
           {WEEKLY_SCHEDULE.map((slot) => {
             const isToday = slot.dayIndex === todayDayIndex;
             const split = slot.splitId ? splits.find((s) => s.id === slot.splitId) : null;
+            const dayWorkouts = weekTrainedByDay.get(slot.dayIndex) || [];
+            const trained = dayWorkouts.length > 0;
             return (
               <button
                 key={slot.label}
@@ -494,21 +514,58 @@ export default function DashboardView({
                 data-today={isToday ? 'true' : undefined}
                 disabled={!split}
                 onClick={() => split && onStartSplit(split)}
-                className={`min-w-[126px] lg:min-w-0 shrink-0 snap-start text-left rounded-xl p-3 border transition-colors ${
-                  isToday
-                    ? 'bg-amber-500/12 border-amber-500/40'
-                    : split
-                      ? 'bg-slate-950/60 border-slate-800 hover:border-slate-600'
-                      : 'bg-slate-950/30 border-slate-800/60 opacity-70 cursor-default'
+                title={
+                  trained
+                    ? `${dayWorkouts.length} treino(s) realizado(s): ${dayWorkouts.map((w) => w.splitName).join(', ')}`
+                    : undefined
+                }
+                className={`relative min-w-[130px] lg:min-w-0 shrink-0 snap-start text-left rounded-xl p-3 border transition-colors ${
+                  trained
+                    ? isToday
+                      ? 'bg-emerald-500/15 border-emerald-400/60 ring-1 ring-amber-400/50'
+                      : 'bg-emerald-500/10 border-emerald-500/40 hover:border-emerald-400/60'
+                    : isToday
+                      ? 'bg-amber-500/12 border-amber-500/40'
+                      : split
+                        ? 'bg-slate-950/60 border-slate-800 hover:border-slate-600'
+                        : 'bg-slate-950/30 border-slate-800/60 opacity-70 cursor-default'
                 }`}
               >
-                <div className="flex items-center justify-between text-[11px] font-medium">
-                  <span className={isToday ? 'text-amber-300' : 'text-slate-400'}>{slot.short}</span>
-                  {isToday && <span className="text-amber-400">Hoje</span>}
+                <div className="flex items-center justify-between gap-1 text-[11px] font-medium">
+                  <span
+                    className={
+                      trained
+                        ? 'text-emerald-300'
+                        : isToday
+                          ? 'text-amber-300'
+                          : 'text-slate-400'
+                    }
+                  >
+                    {slot.short}
+                    {isToday ? ' · Hoje' : ''}
+                  </span>
+                  {trained && (
+                    <span
+                      className="w-6 h-6 rounded-full bg-amber-400/20 border border-amber-400/60 text-amber-300 flex items-center justify-center shrink-0"
+                      aria-label="Treino realizado"
+                    >
+                      <Award className="w-3.5 h-3.5" />
+                    </span>
+                  )}
                 </div>
                 <div className="mt-1 text-sm font-bold text-white truncate">{slot.title}</div>
-                <div className="text-[11px] text-slate-500 mt-0.5 truncate">
-                  {split ? `${split.exercises.length} exercícios` : 'Recuperação'}
+                <div
+                  className={`text-[11px] mt-0.5 truncate ${
+                    trained ? 'text-emerald-300 font-medium' : 'text-slate-500'
+                  }`}
+                >
+                  {trained
+                    ? dayWorkouts.length > 1
+                      ? `${dayWorkouts.length} treinos feitos`
+                      : 'Treino concluído'
+                    : split
+                      ? `${split.exercises.length} exercícios`
+                      : 'Recuperação'}
                 </div>
               </button>
             );
@@ -547,9 +604,17 @@ export default function DashboardView({
               <div
                 key={cell.iso}
                 title={trained ? `${cell.count} treino(s) · ${cell.level}` : undefined}
-                className={`h-10 sm:h-11 rounded-lg border flex items-center justify-center text-xs font-medium tabular-nums ${colorClass}`}
+                className={`relative h-10 sm:h-11 rounded-lg border flex items-center justify-center text-xs font-medium tabular-nums ${colorClass}`}
               >
-                {cell.day}
+                <span>{cell.day}</span>
+                {trained && (
+                  <span
+                    className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-slate-950 border border-amber-400/70 text-amber-300 flex items-center justify-center shadow-sm"
+                    aria-hidden="true"
+                  >
+                    <Award className="w-2.5 h-2.5" />
+                  </span>
+                )}
               </div>
             );
           })}
