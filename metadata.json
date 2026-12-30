@@ -1,0 +1,6 @@
+{
+  "name": "IronTrack",
+  "description": "Controle completo de treinos, exigência, gasto calórico, substituições inteligentes, cardio, dieta e composição corporal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

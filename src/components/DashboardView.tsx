@@ -1,0 +1,400 @@
+import { useEffect, useMemo, useRef } from 'react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Droplets,
+  UtensilsCrossed,
+} from 'lucide-react';
+import { WEEKLY_SCHEDULE } from '../data/catalog';
+import {
+  BodyMetric,
+  CardioLog,
+  NutritionGoals,
+  NutritionLog,
+  WorkoutRecord,
+  WorkoutSplit,
+} from '../types';
+import {
+  calcEpley1RM,
+  computeWorkoutMetrics,
+  getDaysAgoISO,
+  getTodayISO,
+} from '../utils/metrics';
+
+interface DashboardViewProps {
+  splits: WorkoutSplit[];
+  history: WorkoutRecord[];
+  cardioLogs: CardioLog[];
+  bodyMetrics: BodyMetric[];
+  nutritionLogs: NutritionLog[];
+  nutritionGoals: NutritionGoals;
+  waterByDate: Record<string, number>;
+  onStartSplit: (split: WorkoutSplit) => void;
+  onGoToTab: (tab: 'workout' | 'cardio' | 'nutrition') => void;
+}
+
+export default function DashboardView({
+  splits,
+  history,
+  cardioLogs,
+  bodyMetrics,
+  nutritionLogs,
+  nutritionGoals,
+  waterByDate,
+  onStartSplit,
+  onGoToTab,
+}: DashboardViewProps) {
+  const calendarDate = useMemo(() => new Date(), []);
+  const scheduleScrollRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const container = scheduleScrollRef.current;
+    if (!container) return;
+    const todayEl = container.querySelector<HTMLButtonElement>('[data-today="true"]');
+    if (todayEl && container.scrollWidth > container.clientWidth) {
+      todayEl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
+  }, []);
+
+  const scrollSchedule = (dir: -1 | 1) => {
+    scheduleScrollRef.current?.scrollBy({ left: dir * 240, behavior: 'smooth' });
+  };
+
+  const sortedBody = useMemo(
+    () => [...bodyMetrics].sort((a, b) => a.date.localeCompare(b.date)),
+    [bodyMetrics]
+  );
+  const latestWeight = sortedBody.length ? sortedBody[sortedBody.length - 1].weight : 75;
+  const prevWeight = sortedBody.length >= 2 ? sortedBody[sortedBody.length - 2].weight : latestWeight;
+  const weightDelta = Number((latestWeight - prevWeight).toFixed(1));
+
+  const sevenDaysAgo = getDaysAgoISO(6);
+  const recentCardio = useMemo(
+    () => cardioLogs.filter((c) => c.date.slice(0, 10) >= sevenDaysAgo),
+    [cardioLogs, sevenDaysAgo]
+  );
+  const cardioMin7d = recentCardio.reduce((acc, c) => acc + (Number(c.duration) || 0), 0);
+  const cardioKcal7d = recentCardio.reduce((acc, c) => acc + (Number(c.calories) || 0), 0);
+
+  const recentWorkouts = useMemo(
+    () => history.filter((h) => h.date.slice(0, 10) >= sevenDaysAgo),
+    [history, sevenDaysAgo]
+  );
+  const weeklyVolume = recentWorkouts.reduce((acc, h) => acc + (Number(h.totalVolume) || 0), 0);
+  const weeklyWorkoutKcal = recentWorkouts.reduce((acc, h) => {
+    const kcal =
+      Number(h.estimatedCalories) > 0
+        ? Number(h.estimatedCalories)
+        : computeWorkoutMetrics(h, latestWeight).estimatedCalories;
+    return acc + kcal;
+  }, 0);
+
+  const highest1RM = useMemo(() => {
+    let best = { value: 0, exercise: '--' };
+    history.forEach((h) => {
+      h.exercises.forEach((ex) => {
+        ex.sets.forEach((s) => {
+          if (!s.completed) return;
+          const rm = calcEpley1RM(Number(s.weight), Number(s.reps));
+          if (rm > best.value) {
+            best = { value: rm, exercise: ex.name };
+          }
+        });
+      });
+    });
+    return best;
+  }, [history]);
+
+  // Monthly calendar
+  const calendarData = useMemo(() => {
+    const year = calendarDate.getFullYear();
+    const month = calendarDate.getMonth();
+    const firstDayOfWeek = new Date(year, month, 1).getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const trainedMap = new Map<string, WorkoutRecord[]>();
+    history.forEach((h) => {
+      const key = h.date.slice(0, 10);
+      const list = trainedMap.get(key) || [];
+      list.push(h);
+      trainedMap.set(key, list);
+    });
+
+    const cells: Array<{ day: number | null; iso: string | null; count: number; level: string | null }> = [];
+    for (let i = 0; i < firstDayOfWeek; i++) cells.push({ day: null, iso: null, count: 0, level: null });
+    for (let d = 1; d <= daysInMonth; d++) {
+      const iso = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      const list = trainedMap.get(iso) || [];
+      const firstDemand = list[0]
+        ? list[0].demand?.level || computeWorkoutMetrics(list[0], latestWeight).demand.level
+        : null;
+      cells.push({ day: d, iso, count: list.length, level: firstDemand });
+    }
+    return cells;
+  }, [calendarDate, history, latestWeight]);
+
+  const todayISO = getTodayISO();
+  const todayDayIndex = new Date().getDay();
+  const monthLabel = calendarDate.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+
+  const todayLogs = nutritionLogs.filter((n) => n.date.slice(0, 10) === todayISO);
+  const kcalToday = todayLogs.reduce((acc, n) => acc + (Number(n.kcal) || 0), 0);
+  const proteinToday = todayLogs.reduce((acc, n) => acc + (Number(n.protein) || 0), 0);
+  const carbsToday = todayLogs.reduce((acc, n) => acc + (Number(n.carbs) || 0), 0);
+  const fatToday = todayLogs.reduce((acc, n) => acc + (Number(n.fat) || 0), 0);
+  const dietAdherencePct = Math.round(
+    ((Math.min(1, kcalToday / Math.max(1, nutritionGoals.calories)) +
+      Math.min(1, proteinToday / Math.max(1, nutritionGoals.protein)) +
+      Math.min(1, carbsToday / Math.max(1, nutritionGoals.carbs)) +
+      Math.min(1, fatToday / Math.max(1, nutritionGoals.fat))) /
+      4) *
+      100
+  );
+
+  const waterToday = waterByDate[todayISO] || 0;
+  const waterPct = Math.min(100, Math.round((waterToday / Math.max(1, nutritionGoals.waterMl)) * 100));
+
+  const size = 84;
+  const stroke = 7;
+  const radius = (size - stroke) / 2;
+  const circumference = 2 * Math.PI * radius;
+
+  const renderRing = (pct: number, strokeColor: string, textColor: string) => {
+    const offset = circumference - (Math.min(100, Math.max(0, pct)) / 100) * circumference;
+    return (
+      <div className="relative shrink-0" style={{ width: size, height: size }}>
+        <svg width={size} height={size} className="-rotate-90">
+          <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="#1e293b" strokeWidth={stroke} />
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            fill="none"
+            stroke={strokeColor}
+            strokeWidth={stroke}
+            strokeLinecap="round"
+            strokeDasharray={circumference}
+            strokeDashoffset={offset}
+            className="transition-all duration-300"
+          />
+        </svg>
+        <div className="absolute inset-0 flex items-center justify-center">
+          <span className={`font-mono text-lg font-bold tabular-nums ${textColor}`}>{pct}%</span>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="pb-1">
+        <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
+          Painel de Performance
+        </h1>
+      </div>
+
+      {/* KPI Grid */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-4 sm:p-5">
+          <div className="text-xs text-slate-400">Peso atual</div>
+          <div className="mt-2 flex items-baseline gap-1.5 tabular-nums font-mono">
+            <span className="text-2xl sm:text-3xl font-bold text-white">{latestWeight.toFixed(1)}</span>
+            <span className="text-xs text-slate-400">kg</span>
+          </div>
+          <div className="mt-2 text-xs text-slate-400 tabular-nums">
+            {weightDelta > 0 ? `+${weightDelta}` : weightDelta} kg desde última pesagem
+          </div>
+        </div>
+
+        <div className="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-4 sm:p-5">
+          <div className="text-xs text-slate-400">Cardio (7 dias)</div>
+          <div className="mt-2 flex items-baseline gap-1.5 tabular-nums font-mono">
+            <span className="text-2xl sm:text-3xl font-bold text-white">{cardioMin7d}</span>
+            <span className="text-xs text-slate-400">min</span>
+          </div>
+          <div className="mt-2 text-xs text-sky-400 tabular-nums">
+            {cardioKcal7d} kcal · {recentCardio.length} sessões
+          </div>
+        </div>
+
+        <div className="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-4 sm:p-5">
+          <div className="text-xs text-slate-400">Volume e gasto (7 dias)</div>
+          <div className="mt-2 flex items-baseline gap-1.5 tabular-nums font-mono">
+            <span className="text-2xl sm:text-3xl font-bold text-white">
+              {weeklyVolume.toLocaleString('pt-BR')}
+            </span>
+            <span className="text-xs text-slate-400">kg</span>
+          </div>
+          <div className="mt-2 text-xs text-amber-400 tabular-nums">
+            ~{weeklyWorkoutKcal} kcal · {recentWorkouts.length} treinos
+          </div>
+        </div>
+
+        <div className="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-4 sm:p-5">
+          <div className="text-xs text-slate-400">Maior 1RM estimado</div>
+          <div className="mt-2 flex items-baseline gap-1.5 tabular-nums font-mono">
+            <span className="text-2xl sm:text-3xl font-bold text-white">{highest1RM.value}</span>
+            <span className="text-xs text-slate-400">kg</span>
+          </div>
+          <div className="mt-2 text-xs text-slate-400 truncate" title={highest1RM.exercise}>
+            {highest1RM.exercise}
+          </div>
+        </div>
+      </div>
+
+      {/* Dieta & Água lado a lado */}
+      <div className="grid grid-cols-2 gap-4">
+        <button
+          type="button"
+          onClick={() => onGoToTab('nutrition')}
+          className="bg-slate-900/90 hover:bg-slate-900 border border-slate-800/90 hover:border-emerald-500/40 rounded-2xl p-4 transition-colors flex flex-col items-center justify-center gap-2.5 text-center"
+        >
+          {renderRing(dietAdherencePct, '#10b981', 'text-emerald-400')}
+          <div className="space-y-0.5">
+            <div className="text-sm font-bold text-white inline-flex items-center gap-1.5">
+              <UtensilsCrossed className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <span>Dieta</span>
+            </div>
+            <div className="text-[11px] text-slate-400 tabular-nums font-mono">
+              {Math.round(kcalToday)}/{nutritionGoals.calories} kcal
+            </div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onGoToTab('nutrition')}
+          className="bg-slate-900/90 hover:bg-slate-900 border border-slate-800/90 hover:border-sky-500/40 rounded-2xl p-4 transition-colors flex flex-col items-center justify-center gap-2.5 text-center"
+        >
+          {renderRing(waterPct, '#38bdf8', 'text-sky-400')}
+          <div className="space-y-0.5">
+            <div className="text-sm font-bold text-white inline-flex items-center gap-1.5">
+              <Droplets className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+              <span>Água</span>
+            </div>
+            <div className="text-[11px] text-slate-400 tabular-nums font-mono">
+              {waterToday}/{nutritionGoals.waterMl} ml
+            </div>
+          </div>
+        </button>
+      </div>
+
+      {/* Agenda Semanal (Carrossel horizontal) */}
+      <section className="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-4 sm:p-5">
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <h2 className="text-base font-bold text-white">Agenda semanal</h2>
+          <div className="flex items-center gap-1 lg:hidden">
+            <button
+              type="button"
+              aria-label="Dias anteriores"
+              onClick={() => scrollSchedule(-1)}
+              className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              aria-label="Próximos dias"
+              onClick={() => scrollSchedule(1)}
+              className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+          <span className="hidden lg:inline text-xs text-slate-400">
+            Toque em um dia para abrir a ficha
+          </span>
+        </div>
+
+        <div
+          ref={scheduleScrollRef}
+          className="flex gap-2.5 overflow-x-auto snap-x snap-mandatory no-scrollbar lg:grid lg:grid-cols-7 lg:overflow-visible"
+        >
+          {WEEKLY_SCHEDULE.map((slot) => {
+            const isToday = slot.dayIndex === todayDayIndex;
+            const split = slot.splitId ? splits.find((s) => s.id === slot.splitId) : null;
+            return (
+              <button
+                key={slot.label}
+                type="button"
+                data-today={isToday ? 'true' : undefined}
+                disabled={!split}
+                onClick={() => split && onStartSplit(split)}
+                className={`min-w-[126px] lg:min-w-0 shrink-0 snap-start text-left rounded-xl p-3 border transition-colors ${
+                  isToday
+                    ? 'bg-amber-500/12 border-amber-500/40'
+                    : split
+                      ? 'bg-slate-950/60 border-slate-800 hover:border-slate-600'
+                      : 'bg-slate-950/30 border-slate-800/60 opacity-70 cursor-default'
+                }`}
+              >
+                <div className="flex items-center justify-between text-[11px] font-medium">
+                  <span className={isToday ? 'text-amber-300' : 'text-slate-400'}>{slot.short}</span>
+                  {isToday && <span className="text-amber-400">Hoje</span>}
+                </div>
+                <div className="mt-1 text-sm font-bold text-white truncate">{slot.title}</div>
+                <div className="text-[11px] text-slate-500 mt-0.5 truncate">
+                  {split ? `${split.exercises.length} exercícios` : 'Recuperação'}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Calendário Mensal */}
+      <section className="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-4 sm:p-5 flex flex-col gap-3">
+        <h2 className="text-base font-bold text-white capitalize">{monthLabel}</h2>
+
+        <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-medium text-slate-500">
+          {['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map((l, idx) => (
+            <div key={idx} className="py-1">
+              {l}
+            </div>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-7 gap-1.5 max-w-md sm:max-w-full">
+          {calendarData.map((cell, idx) => {
+            if (!cell.day) return <div key={`e-${idx}`} />;
+            const isToday = cell.iso === todayISO;
+            const trained = cell.count > 0;
+            const colorClass = trained
+              ? cell.level === 'Pesado'
+                ? 'bg-rose-500/20 text-rose-200 border-rose-500/40'
+                : cell.level === 'Moderado'
+                  ? 'bg-amber-500/20 text-amber-200 border-amber-500/40'
+                  : 'bg-sky-500/20 text-sky-200 border-sky-500/40'
+              : isToday
+                ? 'bg-slate-800 text-white border-amber-400/60'
+                : 'bg-slate-950/50 text-slate-400 border-slate-800/70';
+
+            return (
+              <div
+                key={cell.iso}
+                title={trained ? `${cell.count} treino(s) · ${cell.level}` : undefined}
+                className={`h-10 sm:h-11 rounded-lg border flex items-center justify-center text-xs font-medium tabular-nums ${colorClass}`}
+              >
+                {cell.day}
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="pt-2.5 border-t border-slate-800/80 flex flex-wrap items-center justify-center gap-4 text-[11px]">
+          <span className="inline-flex items-center gap-1 text-sky-300">
+            <span className="w-2 h-2 rounded-full bg-sky-400" />
+            Leve
+          </span>
+          <span className="inline-flex items-center gap-1 text-amber-300">
+            <span className="w-2 h-2 rounded-full bg-amber-400" />
+            Moderado
+          </span>
+          <span className="inline-flex items-center gap-1 text-rose-300">
+            <span className="w-2 h-2 rounded-full bg-rose-400" />
+            Pesado
+          </span>
+        </div>
+      </section>
+    </div>
+  );
+}
