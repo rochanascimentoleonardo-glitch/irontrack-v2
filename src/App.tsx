@@ -951,6 +951,10 @@ export default function App() {
             onSaveDropReason={(id, reason) =>
               setDropReasons((prev) => ({ ...prev, [id]: reason }))
             }
+            onUpdateWorkout={(updated) => {
+              setHistory((prev) => prev.map((h) => (h.id === updated.id ? updated : h)));
+              showToast('Treino atualizado com sucesso.');
+            }}
             onDeleteWorkout={(id) => {
               setHistory((prev) => prev.filter((h) => h.id !== id));
               showToast('Treino removido do histórico.', 'info');
@@ -990,6 +994,10 @@ export default function App() {
             onAddNutritionLog={(entry) => {
               setNutritionLogs((prev) => [...prev, { ...entry, id: `n-${Date.now()}` }]);
               showToast(`${entry.foodName} lançado em ${entry.meal}.`);
+            }}
+            onUpdateNutritionLog={(updated) => {
+              setNutritionLogs((prev) => prev.map((n) => (n.id === updated.id ? updated : n)));
+              showToast('Refeição atualizada.');
             }}
             onDeleteNutritionLog={(id) => {
               setNutritionLogs((prev) => prev.filter((n) => n.id !== id));

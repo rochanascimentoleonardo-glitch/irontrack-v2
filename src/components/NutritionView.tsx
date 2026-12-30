@@ -8,7 +8,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Droplets, Flame, Plus, Settings2, Trash2 } from 'lucide-react';
+import { Droplets, Flame, Pencil, Plus, Settings2, Trash2, X } from 'lucide-react';
 import { DEFAULT_FOODS, MEAL_TYPES } from '../data/catalog';
 import {
   BodyMetric,
@@ -36,6 +36,7 @@ interface NutritionViewProps {
   bodyMetrics: BodyMetric[];
   onUpdateGoals: (goals: NutritionGoals) => void;
   onAddNutritionLog: (entry: Omit<NutritionLog, 'id'>) => void;
+  onUpdateNutritionLog: (entry: NutritionLog) => void;
   onDeleteNutritionLog: (id: string) => void;
   onAddWater: (date: string, deltaMl: number) => void;
   onAddCustomFood: (food: FoodItem) => void;
@@ -53,6 +54,7 @@ export default function NutritionView({
   bodyMetrics,
   onUpdateGoals,
   onAddNutritionLog,
+  onUpdateNutritionLog,
   onDeleteNutritionLog,
   onAddWater,
   onAddCustomFood,
@@ -62,6 +64,7 @@ export default function NutritionView({
   const [subTab, setSubTab] = useState<'diet' | 'history' | 'body'>('diet');
   const [selectedDate, setSelectedDate] = useState(getTodayISO());
   const [showGoalsEditor, setShowGoalsEditor] = useState(false);
+  const [editingLog, setEditingLog] = useState<NutritionLog | null>(null);
 
   // Food entry form
   const [meal, setMeal] = useState<MealType>('Almoço');
@@ -633,14 +636,24 @@ export default function NutritionView({
                             {item.kcal} kcal · P {item.protein}g · C {item.carbs}g · G {item.fat}g
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => onDeleteNutritionLog(item.id)}
-                          aria-label="Remover alimento"
-                          className="w-8 h-8 rounded-lg text-slate-500 hover:text-rose-400 flex items-center justify-center shrink-0"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => setEditingLog(item)}
+                            aria-label="Editar alimento"
+                            className="w-8 h-8 rounded-lg text-slate-400 hover:text-emerald-300 flex items-center justify-center"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onDeleteNutritionLog(item.id)}
+                            aria-label="Remover alimento"
+                            className="w-8 h-8 rounded-lg text-slate-500 hover:text-rose-400 flex items-center justify-center"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -818,6 +831,156 @@ export default function NutritionView({
           </section>
         </div>
       )}
+
+      {editingLog && (
+        <EditNutritionModal
+          log={editingLog}
+          allFoods={allFoods}
+          onSave={(updated) => {
+            onUpdateNutritionLog(updated);
+            setEditingLog(null);
+          }}
+          onClose={() => setEditingLog(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+function EditNutritionModal({
+  log,
+  allFoods,
+  onSave,
+  onClose,
+}: {
+  log: NutritionLog;
+  allFoods: FoodItem[];
+  onSave: (updated: NutritionLog) => void;
+  onClose: () => void;
+}) {
+  const [date, setDate] = useState(log.date.slice(0, 10));
+  const [meal, setMeal] = useState<MealType>(log.meal);
+  const [foodId, setFoodId] = useState(log.foodId);
+  const [grams, setGrams] = useState(String(log.grams));
+
+  const selectedFood = allFoods.find((f) => f.id === foodId);
+  const ratio = Math.max(0, Number(grams) || 0) / 100;
+  const preview = selectedFood
+    ? {
+        kcal: Math.round(selectedFood.kcal * ratio),
+        protein: Number((selectedFood.protein * ratio).toFixed(1)),
+        carbs: Number((selectedFood.carbs * ratio).toFixed(1)),
+        fat: Number((selectedFood.fat * ratio).toFixed(1)),
+        fiber: Number((selectedFood.fiber * ratio).toFixed(1)),
+      }
+    : {
+        kcal: Math.round((log.kcal / Math.max(1, log.grams)) * Math.max(0, Number(grams) || 0)),
+        protein: Number(((log.protein / Math.max(1, log.grams)) * Math.max(0, Number(grams) || 0)).toFixed(1)),
+        carbs: Number(((log.carbs / Math.max(1, log.grams)) * Math.max(0, Number(grams) || 0)).toFixed(1)),
+        fat: Number(((log.fat / Math.max(1, log.grams)) * Math.max(0, Number(grams) || 0)).toFixed(1)),
+        fiber: Number(((log.fiber / Math.max(1, log.grams)) * Math.max(0, Number(grams) || 0)).toFixed(1)),
+      };
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    const g = Math.max(1, Number(grams) || 0);
+    onSave({
+      ...log,
+      date: date || log.date,
+      meal,
+      foodId: selectedFood ? selectedFood.id : log.foodId,
+      foodName: selectedFood ? selectedFood.name : log.foodName,
+      grams: g,
+      ...preview,
+    });
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+      <form
+        onSubmit={handleSave}
+        className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md p-5 space-y-4"
+      >
+        <div className="flex items-center justify-between">
+          <h3 className="text-base font-bold text-white">Editar refeição</h3>
+          <button type="button" onClick={onClose} className="text-slate-400 hover:text-white">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="block text-[11px] text-slate-400 mb-1">Data</label>
+            <input
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              className="w-full h-10 bg-slate-950 border border-slate-700 rounded-xl px-3 text-xs text-white focus:outline-none focus:border-emerald-500"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] text-slate-400 mb-1">Refeição</label>
+            <select
+              value={meal}
+              onChange={(e) => setMeal(e.target.value as MealType)}
+              className="w-full h-10 bg-slate-950 border border-slate-700 rounded-xl px-3 text-xs text-white focus:outline-none focus:border-emerald-500"
+            >
+              {MEAL_TYPES.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-[11px] text-slate-400 mb-1">Alimento</label>
+          <select
+            value={foodId}
+            onChange={(e) => setFoodId(e.target.value)}
+            className="w-full h-10 bg-slate-950 border border-slate-700 rounded-xl px-3 text-xs text-white focus:outline-none focus:border-emerald-500"
+          >
+            {!selectedFood && <option value={log.foodId}>{log.foodName}</option>}
+            {allFoods.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.name} ({f.measureLabel})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label className="block text-[11px] text-slate-400 mb-1">Quantidade (g / ml)</label>
+          <input
+            type="number"
+            min={1}
+            value={grams}
+            onChange={(e) => setGrams(e.target.value)}
+            className="w-full h-10 bg-slate-950 border border-slate-700 rounded-xl px-3 text-sm font-mono text-white focus:outline-none focus:border-emerald-500"
+          />
+        </div>
+
+        <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3 text-xs text-slate-300 tabular-nums text-center">
+          {preview.kcal} kcal · P {preview.protein}g · C {preview.carbs}g · G {preview.fat}g
+        </div>
+
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex-1 h-10 rounded-xl bg-slate-800 text-slate-200 text-xs font-semibold"
+          >
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            className="flex-1 h-10 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold"
+          >
+            Salvar alterações
+          </button>
+        </div>
+      </form>
     </div>
   );
 }

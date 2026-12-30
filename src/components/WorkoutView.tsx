@@ -11,6 +11,7 @@ import {
   ExternalLink,
   Flame,
   Pause,
+  Pencil,
   Play,
   Plus,
   RefreshCw,
@@ -49,6 +50,8 @@ import {
   calcEpley1RM,
   computeWorkoutMetrics,
   detectMuscleGroup,
+  estimateWorkoutCalories,
+  evaluateWorkoutDemand,
   formatDateBR,
   formatTimer,
   getDemandBadgeClass,
@@ -87,6 +90,7 @@ interface WorkoutViewProps {
   onFinishWorkout: (moodAfter: string | null, notes: string) => void;
   onCancelWorkout: () => void;
   onSaveDropReason: (workoutId: string, reason: string) => void;
+  onUpdateWorkout: (record: WorkoutRecord) => void;
   onDeleteWorkout: (id: string) => void;
 }
 
@@ -121,12 +125,14 @@ export default function WorkoutView({
   onFinishWorkout,
   onCancelWorkout,
   onSaveDropReason,
+  onUpdateWorkout,
   onDeleteWorkout,
 }: WorkoutViewProps) {
   const [subTab, setSubTab] = useState<'splits' | 'history' | 'personal'>('splits');
   const [selectedExercise, setSelectedExercise] = useState('');
   const [editingReasonId, setEditingReasonId] = useState<string | null>(null);
   const [reasonDraft, setReasonDraft] = useState('');
+  const [editingWorkout, setEditingWorkout] = useState<WorkoutRecord | null>(null);
   const [expandedSplitId, setExpandedSplitId] = useState<string>(splits[0]?.id || '');
   const [addExSplitId, setAddExSplitId] = useState<string | null>(null);
   const [newExName, setNewExName] = useState('');
@@ -1117,14 +1123,24 @@ export default function WorkoutView({
                           <p className="text-[11px] text-slate-400 mt-1 italic">{h.notes}</p>
                         )}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteWorkout(h.id)}
-                        aria-label="Excluir treino"
-                        className="p-2 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 shrink-0"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setEditingWorkout(JSON.parse(JSON.stringify(h)) as WorkoutRecord)}
+                          aria-label="Editar treino"
+                          className="p-2 rounded-lg text-slate-400 hover:text-amber-300 hover:bg-amber-500/10"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onDeleteWorkout(h.id)}
+                          aria-label="Excluir treino"
+                          className="p-2 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
                   );
                 })}
@@ -1555,6 +1571,273 @@ export default function WorkoutView({
           onClose={() => setVideoModal(null)}
         />
       )}
+
+      {/* Edit Completed Workout Modal */}
+      {editingWorkout && (
+        <EditWorkoutModal
+          workout={editingWorkout}
+          currentWeightKg={currentWeightKg}
+          onSave={(updated) => {
+            onUpdateWorkout(updated);
+            setEditingWorkout(null);
+          }}
+          onClose={() => setEditingWorkout(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+function EditWorkoutModal({
+  workout,
+  currentWeightKg,
+  onSave,
+  onClose,
+}: {
+  workout: WorkoutRecord;
+  currentWeightKg: number;
+  onSave: (updated: WorkoutRecord) => void;
+  onClose: () => void;
+}) {
+  const [date, setDate] = useState(workout.date.slice(0, 10));
+  const [duration, setDuration] = useState(String(workout.durationMinutes || 45));
+  const [notes, setNotes] = useState(workout.notes || '');
+  const [exercises, setExercises] = useState(workout.exercises || []);
+
+  const updateSet = (
+    exIdx: number,
+    sIdx: number,
+    field: 'weight' | 'reps' | 'type' | 'completed',
+    value: string | boolean
+  ) => {
+    setExercises((prev) =>
+      prev.map((ex, i) =>
+        i !== exIdx
+          ? ex
+          : {
+              ...ex,
+              sets: ex.sets.map((s, j) => (j !== sIdx ? s : { ...s, [field]: value })),
+            }
+      )
+    );
+  };
+
+  const addSet = (exIdx: number) => {
+    setExercises((prev) =>
+      prev.map((ex, i) => {
+        if (i !== exIdx) return ex;
+        const last = ex.sets[ex.sets.length - 1];
+        return {
+          ...ex,
+          sets: [
+            ...ex.sets,
+            {
+              id: `${ex.id}-edit-${Date.now()}`,
+              type: 'working' as SetType,
+              weight: last?.weight || '',
+              reps: last?.reps || '10',
+              completed: true,
+            },
+          ],
+        };
+      })
+    );
+  };
+
+  const removeSet = (exIdx: number, sIdx: number) => {
+    setExercises((prev) =>
+      prev.map((ex, i) =>
+        i !== exIdx ? ex : { ...ex, sets: ex.sets.filter((_, j) => j !== sIdx) }
+      )
+    );
+  };
+
+  const preview = useMemo(() => {
+    let completedSets = 0;
+    let workingSets = 0;
+    let totalVolume = 0;
+    exercises.forEach((ex) => {
+      ex.sets.forEach((s) => {
+        if (s.completed) {
+          completedSets++;
+          if (s.type === 'working') workingSets++;
+          totalVolume += (Number(s.weight) || 0) * (Number(s.reps) || 0);
+        }
+      });
+    });
+    const dur = Math.max(1, Number(duration) || 1);
+    const demand = evaluateWorkoutDemand({
+      completedSets,
+      workingSets,
+      durationMinutes: dur,
+      totalVolume,
+    });
+    const estimatedCalories = estimateWorkoutCalories({
+      durationMinutes: dur,
+      weightKg: currentWeightKg,
+      met: demand.met,
+      completedSets,
+    });
+    return { completedSets, workingSets, totalVolume: Math.round(totalVolume), durationMinutes: dur, demand, estimatedCalories };
+  }, [exercises, duration, currentWeightKg]);
+
+  const handleSave = () => {
+    const isoDate = date ? `${date}T12:00:00.000Z` : workout.date;
+    onSave({
+      ...workout,
+      date: isoDate,
+      durationMinutes: preview.durationMinutes,
+      notes: notes.trim(),
+      exercises,
+      completedSets: preview.completedSets,
+      workingSets: preview.workingSets,
+      totalVolume: preview.totalVolume,
+      demand: preview.demand,
+      estimatedCalories: preview.estimatedCalories,
+    });
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden">
+        <div className="p-4 border-b border-slate-800 flex items-center justify-between">
+          <div>
+            <h3 className="text-base font-bold text-white">Editar treino</h3>
+            <p className="text-xs text-slate-400">{workout.splitName}</p>
+          </div>
+          <button type="button" onClick={onClose} className="text-slate-400 hover:text-white">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="p-4 space-y-4 overflow-y-auto flex-1">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[11px] text-slate-400 mb-1">Data</label>
+              <input
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                className="w-full h-10 bg-slate-950 border border-slate-700 rounded-xl px-3 text-xs text-white focus:outline-none focus:border-amber-500"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] text-slate-400 mb-1">Duração (min)</label>
+              <input
+                type="number"
+                min={1}
+                value={duration}
+                onChange={(e) => setDuration(e.target.value)}
+                className="w-full h-10 bg-slate-950 border border-slate-700 rounded-xl px-3 text-xs font-mono text-white focus:outline-none focus:border-amber-500"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-[11px] text-slate-400 mb-1">Anotações</label>
+            <input
+              type="text"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Observações do treino..."
+              className="w-full h-10 bg-slate-950 border border-slate-700 rounded-xl px-3 text-xs text-white focus:outline-none focus:border-amber-500"
+            />
+          </div>
+
+          <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
+            <span className={`px-2 py-0.5 rounded-md border text-[10px] font-bold ${getDemandBadgeClass(preview.demand.level)}`}>
+              {preview.demand.level} ({preview.demand.score}/100)
+            </span>
+            <span className="text-slate-300">
+              {preview.completedSets} séries · {preview.totalVolume.toLocaleString('pt-BR')} kg ·{' '}
+              <span className="text-amber-400 font-semibold">~{preview.estimatedCalories} kcal</span>
+            </span>
+          </div>
+
+          <div className="space-y-3">
+            {exercises.map((ex, exIdx) => (
+              <div key={`${ex.id}-${exIdx}`} className="bg-slate-950/60 border border-slate-800 rounded-xl p-3 space-y-2">
+                <div className="text-xs font-bold text-white">{ex.name}</div>
+                <div className="space-y-1.5">
+                  {ex.sets.map((s, sIdx) => (
+                    <div key={`${s.id}-${sIdx}`} className="grid grid-cols-12 gap-1.5 items-center">
+                      <select
+                        value={s.type}
+                        onChange={(e) => updateSet(exIdx, sIdx, 'type', e.target.value)}
+                        className="col-span-4 h-8 bg-slate-900 border border-slate-700 rounded-lg px-2 text-[11px] text-slate-200"
+                      >
+                        <option value="warmup">Aquec.</option>
+                        <option value="feeder1">Ajuste 1</option>
+                        <option value="feeder2">Ajuste 2</option>
+                        <option value="working">Trabalho</option>
+                      </select>
+                      <input
+                        type="number"
+                        step="0.5"
+                        placeholder="kg"
+                        value={s.weight}
+                        onChange={(e) => updateSet(exIdx, sIdx, 'weight', e.target.value)}
+                        className="col-span-3 h-8 bg-slate-900 border border-slate-700 rounded-lg px-2 text-xs font-mono text-white"
+                      />
+                      <input
+                        type="number"
+                        placeholder="reps"
+                        value={s.reps}
+                        onChange={(e) => updateSet(exIdx, sIdx, 'reps', e.target.value)}
+                        className="col-span-2 h-8 bg-slate-900 border border-slate-700 rounded-lg px-2 text-xs font-mono text-white"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => updateSet(exIdx, sIdx, 'completed', !s.completed)}
+                        aria-label="Marcar série concluída"
+                        className={`col-span-2 h-8 rounded-lg border text-[11px] font-bold flex items-center justify-center ${
+                          s.completed
+                            ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300'
+                            : 'bg-slate-900 border-slate-700 text-slate-500'
+                        }`}
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removeSet(exIdx, sIdx)}
+                        aria-label="Remover série"
+                        className="col-span-1 h-8 flex items-center justify-center text-slate-500 hover:text-rose-400"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => addSet(exIdx)}
+                  className="text-[11px] font-semibold text-amber-400 hover:text-amber-300 inline-flex items-center gap-1"
+                >
+                  <Plus className="w-3 h-3" /> Adicionar série
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="p-4 border-t border-slate-800 flex gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex-1 h-10 rounded-xl bg-slate-800 text-slate-200 text-xs font-semibold"
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            onClick={handleSave}
+            className="flex-1 h-10 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold"
+          >
+            Salvar alterações
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
