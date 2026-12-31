@@ -160,7 +160,7 @@ export default function CardioView({
               subTab === 'log' ? 'bg-sky-500 text-slate-950' : 'text-slate-400 hover:text-white'
             }`}
           >
-            Registrar
+            Ficha
           </button>
           <button
             type="button"

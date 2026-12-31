@@ -33,7 +33,9 @@ import {
   YAxis,
 } from 'recharts';
 import BodyRecoveryMap from './BodyRecoveryMap';
+import ExerciseThumb from './ExerciseThumb';
 import { MOOD_OPTIONS, SET_TYPE_LABELS, WEEKLY_SCHEDULE } from '../data/catalog';
+import { getExerciseMedia } from '../data/exerciseMedia';
 import {
   ActiveWorkout,
   BodyMetric,
@@ -560,25 +562,28 @@ export default function WorkoutView({
                   key={`${ex.id}-${exIndex}`}
                   type="button"
                   onClick={() => setManualOpenIndex(exIndex)}
-                  className={`w-full text-left bg-slate-900/70 hover:bg-slate-900 border rounded-2xl px-4 py-3 flex items-center justify-between gap-3 transition-colors ${
+                  className={`w-full text-left bg-slate-900/70 hover:bg-slate-900 border rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-3 transition-colors ${
                     isComplete ? 'border-emerald-500/30 opacity-80' : 'border-slate-800/80'
                   }`}
                 >
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      {isComplete && <Check className="w-4 h-4 text-emerald-400 shrink-0" />}
-                      <span className="text-sm font-semibold text-white truncate">{ex.name}</span>
-                      {prog.action !== 'baseline' && !isComplete && (
-                        <span
-                          className={`px-1.5 py-0.5 rounded border text-[10px] font-bold shrink-0 ${progStyle.badge}`}
-                        >
-                          {prog.badgeLabel}
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-xs text-slate-400 mt-0.5 tabular-nums truncate">
-                      {detectMuscleGroup(ex.name)} · {isComplete ? 'Concluído' : `${doneCount}/${totalSets} séries`}
-                      {prog.action !== 'baseline' && !isComplete ? ` · ${prog.headline}` : ''}
+                  <div className="flex items-center gap-3 min-w-0">
+                    <ExerciseThumb exerciseName={ex.name} imageUrl={ex.imageUrl} size="sm" animateOnHover={false} />
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {isComplete && <Check className="w-4 h-4 text-emerald-400 shrink-0" />}
+                        <span className="text-sm font-semibold text-white truncate">{ex.name}</span>
+                        {prog.action !== 'baseline' && !isComplete && (
+                          <span
+                            className={`px-1.5 py-0.5 rounded border text-[10px] font-bold shrink-0 ${progStyle.badge}`}
+                          >
+                            {prog.badgeLabel}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs text-slate-400 mt-0.5 tabular-nums truncate">
+                        {isComplete ? 'Concluído' : `${doneCount}/${totalSets} séries`}
+                        {prog.action !== 'baseline' && !isComplete ? ` · ${prog.headline}` : ''}
+                      </div>
                     </div>
                   </div>
                   <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
@@ -591,31 +596,37 @@ export default function WorkoutView({
                 key={`${ex.id}-${exIndex}`}
                 className="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-4 space-y-3"
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <h3 className="text-sm sm:text-base font-bold text-white leading-snug">
-                      {ex.name}
-                    </h3>
-                    <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-400 mt-0.5 tabular-nums">
-                      <span>{detectMuscleGroup(ex.name)}</span>
-                      <span>·</span>
-                      <span>
-                        {doneCount}/{totalSets} séries
-                      </span>
-                      {ex.targetReps && (
-                        <>
-                          <span>·</span>
-                          <span>Meta: {ex.targetReps} reps</span>
-                        </>
-                      )}
-                      {ex.substitutedFrom && (
-                        <>
-                          <span>·</span>
-                          <span className="text-amber-300">
-                            Substituiu {ex.substitutedFrom}
-                          </span>
-                        </>
-                      )}
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-3 min-w-0">
+                    <ExerciseThumb
+                      exerciseName={ex.name}
+                      imageUrl={ex.imageUrl}
+                      size="lg"
+                      onClick={() => openVideo(activeWorkout.splitId, ex)}
+                    />
+                    <div className="min-w-0">
+                      <h3 className="text-sm sm:text-base font-bold text-white leading-snug">
+                        {ex.name}
+                      </h3>
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400 mt-1 tabular-nums">
+                        <span>
+                          {doneCount}/{totalSets} séries
+                        </span>
+                        {ex.targetReps && (
+                          <>
+                            <span>·</span>
+                            <span>Meta: {ex.targetReps} reps</span>
+                          </>
+                        )}
+                        {ex.substitutedFrom && (
+                          <>
+                            <span>·</span>
+                            <span className="text-amber-300">
+                              Substituiu {ex.substitutedFrom}
+                            </span>
+                          </>
+                        )}
+                      </div>
                     </div>
                   </div>
 
@@ -630,15 +641,16 @@ export default function WorkoutView({
                           exercise: ex,
                         })
                       }
-                      className="h-9 px-3 rounded-lg bg-amber-500/12 hover:bg-amber-500/20 border border-amber-500/30 text-amber-300 text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                      className="h-9 px-2.5 sm:px-3 rounded-lg bg-amber-500/12 hover:bg-amber-500/20 border border-amber-500/30 text-amber-300 text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap"
                     >
                       <RefreshCw className="w-3.5 h-3.5" />
-                      <span>Substituir</span>
+                      <span className="hidden sm:inline">Substituir</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => openVideo(activeWorkout.splitId, ex)}
-                      aria-label="Ver orientação do exercício"
+                      aria-label="Ver execução do exercício"
+                      title="Ver execução e vídeo"
                       className="w-9 h-9 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-400 flex items-center justify-center transition-colors"
                     >
                       <Video className="w-4 h-4" />
@@ -1033,28 +1045,34 @@ export default function WorkoutView({
                     return (
                       <div
                         key={ex.id}
-                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-950/60 border border-slate-800/80 rounded-xl px-3.5 py-2.5"
+                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-slate-950/60 border border-slate-800/80 rounded-xl p-3"
                       >
-                        <div className="min-w-0">
-                          <div className="text-sm font-semibold text-slate-100 truncate">
-                            {ex.name}
-                          </div>
-                          <div className="text-[11px] text-slate-400 flex flex-wrap items-center gap-1.5 mt-0.5">
-                            <span>{detectMuscleGroup(ex.name)}</span>
-                            <span>·</span>
-                            <span className="text-slate-300">
-                              {ex.hasWarmup ? 'Aquec. · ' : ''}
-                              {ex.hasAdjustments !== false ? 'Ajuste 1 · Ajuste 2 · ' : ''}
-                              {ex.targetSets || 2}× {ex.targetReps || '6-10'}
-                            </span>
-                            {lastWork && (
-                              <>
-                                <span>·</span>
-                                <span className="text-amber-400 tabular-nums">
-                                  Última ({SET_TYPE_LABELS.working}): {lastWork} kg
-                                </span>
-                              </>
-                            )}
+                        <div className="flex items-center gap-3 min-w-0">
+                          <ExerciseThumb
+                            exerciseName={ex.name}
+                            imageUrl={ex.imageUrl}
+                            size="md"
+                            onClick={() => openVideo(sp.id, ex)}
+                          />
+                          <div className="min-w-0">
+                            <div className="text-sm font-semibold text-slate-100 truncate">
+                              {ex.name}
+                            </div>
+                            <div className="text-[11px] text-slate-400 flex flex-wrap items-center gap-1.5 mt-0.5 tabular-nums">
+                              <span className="text-slate-300">
+                                {ex.hasWarmup ? 'Aquec. · ' : ''}
+                                {ex.hasAdjustments !== false ? 'Ajuste 1 · Ajuste 2 · ' : ''}
+                                {ex.targetSets || 2}× {ex.targetReps || '6-10'}
+                              </span>
+                              {lastWork && (
+                                <>
+                                  <span>·</span>
+                                  <span className="text-amber-400">
+                                    Última ({SET_TYPE_LABELS.working}): {lastWork} kg
+                                  </span>
+                                </>
+                              )}
+                            </div>
                           </div>
                         </div>
 
@@ -1077,7 +1095,8 @@ export default function WorkoutView({
                           <button
                             type="button"
                             onClick={() => openVideo(sp.id, ex)}
-                            aria-label="Ver vídeo"
+                            aria-label="Ver execução"
+                            title="Ver execução e vídeo"
                             className="w-8 h-8 rounded-lg text-sky-400 hover:bg-sky-500/10 flex items-center justify-center transition-colors"
                           >
                             <Video className="w-4 h-4" />
@@ -2173,14 +2192,29 @@ function VideoModal({
   onSave: () => void;
   onClose: () => void;
 }) {
+  const media = useMemo(() => getExerciseMedia(exerciseName, imageUrl), [exerciseName, imageUrl]);
   const [imgError, setImgError] = useState(false);
+  const [frameIndex, setFrameIndex] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(true);
+  const [showYoutube, setShowYoutube] = useState(false);
+
   useEffect(() => {
     setImgError(false);
-  }, [imageUrl]);
+    setFrameIndex(0);
+  }, [imageUrl, exerciseName]);
+
+  useEffect(() => {
+    if (!isPlaying || media.frames.length < 2 || imgError || showYoutube) return;
+    const id = window.setInterval(() => {
+      setFrameIndex((i) => (i + 1) % media.frames.length);
+    }, 900);
+    return () => window.clearInterval(id);
+  }, [isPlaying, media.frames.length, imgError, showYoutube]);
 
   const embed = getYoutubeEmbedUrl(videoUrl);
   const hipertrofiaSearchUrl = `https://www.hipertrofia.org/blog/?s=${encodeURIComponent(exerciseName)}`;
-  const showImage = Boolean(imageUrl.trim()) && !imgError;
+  const activeFrame = media.frames[frameIndex] || media.frames[0];
+  const showImage = Boolean(activeFrame) && !imgError && !showYoutube;
 
   return (
     <div
@@ -2193,21 +2227,71 @@ function VideoModal({
       >
         <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-2">
           <h3 className="text-sm font-bold text-white truncate">{exerciseName}</h3>
-          <button type="button" onClick={onClose} className="text-slate-400 hover:text-white">
+          <button type="button" onClick={onClose} aria-label="Fechar" className="text-slate-400 hover:text-white shrink-0">
             <X className="w-5 h-5" />
           </button>
         </div>
 
         <div className="p-4 space-y-3 overflow-y-auto">
           {showImage ? (
-            <div className="w-full rounded-xl overflow-hidden bg-slate-950 border border-slate-800 flex items-center justify-center max-h-72">
-              <img
-                src={imageUrl.trim()}
-                alt={`Execução de ${exerciseName}`}
-                referrerPolicy="no-referrer"
-                onError={() => setImgError(true)}
-                className="w-full max-h-72 object-contain"
-              />
+            <div className="space-y-2">
+              <div className="relative w-full rounded-xl overflow-hidden bg-slate-950 border border-slate-800 flex items-center justify-center">
+                <img
+                  src={activeFrame}
+                  alt={`Execução de ${exerciseName}`}
+                  referrerPolicy="no-referrer"
+                  onError={() => setImgError(true)}
+                  className="w-full max-h-72 object-contain"
+                />
+                {media.frames.length >= 2 && (
+                  <span className="absolute bottom-2 right-2 px-2 py-0.5 rounded-md bg-slate-950/85 border border-slate-700 text-[10px] font-medium text-slate-200">
+                    {frameIndex === 0 ? 'Início' : 'Contração'}
+                  </span>
+                )}
+              </div>
+
+              {media.frames.length >= 2 && (
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsPlaying(false);
+                        setFrameIndex(0);
+                      }}
+                      className={`h-8 px-2.5 rounded-lg text-[11px] font-medium border transition-colors ${
+                        frameIndex === 0
+                          ? 'bg-slate-800 border-amber-500/50 text-amber-300'
+                          : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      Início
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsPlaying(false);
+                        setFrameIndex(1);
+                      }}
+                      className={`h-8 px-2.5 rounded-lg text-[11px] font-medium border transition-colors ${
+                        frameIndex === 1
+                          ? 'bg-slate-800 border-amber-500/50 text-amber-300'
+                          : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      Contração
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsPlaying((p) => !p)}
+                    className="h-8 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors"
+                  >
+                    {isPlaying ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+                    {isPlaying ? 'Pausar' : 'Animar'}
+                  </button>
+                </div>
+              )}
             </div>
           ) : embed ? (
             <div className="aspect-video w-full rounded-xl overflow-hidden bg-black">
@@ -2227,24 +2311,36 @@ function VideoModal({
 
           {imgError && (
             <p className="text-[11px] text-amber-300">
-              Não foi possível carregar essa imagem diretamente (o site pode bloquear incorporação externa). Exibindo o vídeo/link alternativo.
+              Não foi possível carregar a imagem agora. Exibindo o vídeo/link alternativo.
             </p>
           )}
 
-          <a
-            href={hipertrofiaSearchUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="w-full h-10 rounded-xl bg-amber-500/12 hover:bg-amber-500/20 border border-amber-500/30 text-amber-300 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
-          >
-            <span>Abrir guia e GIFs no Hipertrofia.org</span>
-            <ExternalLink className="w-3.5 h-3.5" />
-          </a>
+          <div className="flex flex-wrap gap-2">
+            {embed && !imgError && (
+              <button
+                type="button"
+                onClick={() => setShowYoutube((v) => !v)}
+                className="flex-1 min-w-[140px] h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <Video className="w-3.5 h-3.5 text-sky-400" />
+                <span>{showYoutube ? 'Voltar às imagens' : 'Ver vídeo no YouTube'}</span>
+              </button>
+            )}
+            <a
+              href={hipertrofiaSearchUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex-1 min-w-[160px] h-9 rounded-xl bg-amber-500/12 hover:bg-amber-500/20 border border-amber-500/30 text-amber-300 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
+            >
+              <span>Guia no Hipertrofia.org</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          </div>
 
           <div className="space-y-2 pt-2 border-t border-slate-800/80">
             <div>
               <label className="block text-[11px] text-slate-400 mb-1">
-                Link de GIF / Imagem de movimento (opcional)
+                Substituir por link próprio de GIF / Imagem (opcional)
               </label>
               <input
                 type="url"
@@ -2255,7 +2351,7 @@ function VideoModal({
               />
             </div>
             <div>
-              <label className="block text-[11px] text-slate-400 mb-1">Link do YouTube</label>
+              <label className="block text-[11px] text-slate-400 mb-1">Link do YouTube (reserva)</label>
               <input
                 type="url"
                 placeholder="https://www.youtube.com/watch?v=..."
