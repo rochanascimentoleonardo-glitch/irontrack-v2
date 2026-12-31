@@ -372,38 +372,29 @@ export default function GutHealthCard({
           className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-500 resize-none"
         />
 
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[11px] text-slate-500">
-            Qualquer anotação salva entra imediatamente na previsão e nos insights do dia.
-          </span>
-          <div className="flex items-center gap-2 shrink-0">
-            {savedNote && (
-              <button
-                type="button"
-                onClick={() => {
-                  setNoteDraft('');
-                  onUpdateGutNote(selectedDate, '');
-                }}
-                className="h-8 px-2.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 text-xs inline-flex items-center gap-1 transition-colors"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                Limpar
-              </button>
-            )}
+        <div className="flex items-center justify-end gap-2">
+          {savedNote && (
             <button
-              type="submit"
-              disabled={!isDirty}
-              className="h-8 px-3.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 text-xs font-bold transition-colors"
+              type="button"
+              onClick={() => {
+                setNoteDraft('');
+                onUpdateGutNote(selectedDate, '');
+              }}
+              className="h-8 px-2.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 text-xs inline-flex items-center gap-1 transition-colors"
             >
-              Salvar observação
+              <Trash2 className="w-3.5 h-3.5" />
+              Limpar
             </button>
-          </div>
+          )}
+          <button
+            type="submit"
+            disabled={!isDirty}
+            className="h-8 px-3.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 text-xs font-bold transition-colors"
+          >
+            Salvar observação
+          </button>
         </div>
       </form>
-
-      <p className="text-[11px] text-slate-500 leading-relaxed">
-        Estimativa educativa baseada nos dados registrados (fibras, água, macros, diversidade, movimento e observações). Não substitui avaliação médica.
-      </p>
     </section>
   );
 }

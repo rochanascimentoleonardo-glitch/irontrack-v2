@@ -3,6 +3,7 @@ import {
   CartesianGrid,
   Line,
   LineChart,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -24,6 +25,7 @@ import {
 import {
   computeWorkoutMetrics,
   formatDateBR,
+  getDaysAgoISO,
   getDemandBadgeClass,
   getTodayISO,
 } from '../utils/metrics';
@@ -93,6 +95,11 @@ export default function NutritionView({
   const [bmMuscle, setBmMuscle] = useState('');
   const [bmFat, setBmFat] = useState('');
   const [bmNotes, setBmNotes] = useState('');
+
+  // Chart controls
+  const [dietRange, setDietRange] = useState<7 | 14 | 30>(14);
+  const [dietMetric, setDietMetric] = useState<'all' | 'kcal' | 'protein' | 'fiber' | 'fat'>('all');
+  const [bodyChartView, setBodyChartView] = useState<'weight' | 'muscleMass' | 'bodyFat' | 'all'>('weight');
 
   const sortedBody = useMemo(
     () => [...bodyMetrics].sort((a, b) => a.date.localeCompare(b.date)),
@@ -250,6 +257,36 @@ export default function NutritionView({
     setBmNotes('');
   };
 
+  const dietTrendData = useMemo(() => {
+    const map = new Map<string, { kcal: number; protein: number; fiber: number; fat: number }>();
+    for (let i = dietRange - 1; i >= 0; i--) {
+      map.set(getDaysAgoISO(i), { kcal: 0, protein: 0, fiber: 0, fat: 0 });
+    }
+    nutritionLogs.forEach((l) => {
+      const key = l.date.slice(0, 10);
+      if (map.has(key)) {
+        const cur = map.get(key)!;
+        cur.kcal += Number(l.kcal) || 0;
+        cur.protein += Number(l.protein) || 0;
+        cur.fiber += Number(l.fiber) || 0;
+        cur.fat += Number(l.fat) || 0;
+      }
+    });
+    return Array.from(map.entries()).map(([iso, v]) => ({
+      iso,
+      day: formatDateBR(iso).slice(0, 5),
+      kcal: Math.round(v.kcal),
+      protein: Number(v.protein.toFixed(1)),
+      fiber: Number(v.fiber.toFixed(1)),
+      fat: Number(v.fat.toFixed(1)),
+    }));
+  }, [nutritionLogs, dietRange]);
+
+  const dietHasAnyData = useMemo(
+    () => dietTrendData.some((d) => d.kcal > 0 || d.protein > 0 || d.fiber > 0 || d.fat > 0),
+    [dietTrendData]
+  );
+
   const bodyChartData = useMemo(
     () =>
       sortedBody.map((b) => ({
@@ -260,6 +297,30 @@ export default function NutritionView({
       })),
     [sortedBody]
   );
+
+  const getTightDomain = (values: number[], minPad = 0.5): [number, number] => {
+    if (values.length === 0) return [0, 10];
+    const min = Math.min(...values);
+    const max = Math.max(...values);
+    const span = max - min;
+    const pad = Math.max(minPad, span * 0.18);
+    const low = Math.max(0, Math.floor((min - pad) * 2) / 2);
+    const high = Math.ceil((max + pad) * 2) / 2;
+    if (high <= low) return [low, low + 1];
+    return [low, high];
+  };
+
+  const bodyDomains = useMemo(() => {
+    const weights = sortedBody.map((b) => b.weight).filter((v) => v > 0);
+    const muscles = sortedBody.map((b) => b.muscleMass).filter((v) => v > 0);
+    const fats = sortedBody.map((b) => b.bodyFat).filter((v) => v > 0);
+    return {
+      weight: getTightDomain(weights, 0.5),
+      muscleMass: getTightDomain(muscles, 0.5),
+      bodyFat: getTightDomain(fats, 0.5),
+      secondary: getTightDomain([...muscles, ...fats], 1),
+    };
+  }, [sortedBody]);
 
   const firstBody = sortedBody[0];
   const latestBody = sortedBody[sortedBody.length - 1];
@@ -637,15 +698,274 @@ export default function NutritionView({
             </form>
           )}
 
-          <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={() => setSubTab('history')}
-              className="text-xs font-medium text-emerald-400 hover:underline"
-            >
-              Ver histórico das refeições ({summary.dayLogs.length} itens hoje)
-            </button>
-          </div>
+          {/* Consumo diário em linhas: Kcal, Proteína, Fibra e Gordura */}
+          <section className="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-4 sm:p-5 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-bold text-white">Consumo diário</h2>
+                <p className="text-xs text-slate-400">Kcal, proteína, gordura e fibra em linhas</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1 p-0.5 bg-slate-950 border border-slate-800 rounded-lg">
+                  {([7, 14, 30] as const).map((days) => (
+                    <button
+                      key={days}
+                      type="button"
+                      onClick={() => setDietRange(days)}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors whitespace-nowrap ${
+                        dietRange === days
+                          ? 'bg-slate-800 text-white'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {days}d
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: 'all', label: 'Todos', dot: '' },
+                  { id: 'kcal', label: 'Kcal', dot: 'bg-amber-400' },
+                  { id: 'protein', label: 'Proteína', dot: 'bg-emerald-400' },
+                  { id: 'fat', label: 'Gordura', dot: 'bg-rose-400' },
+                  { id: 'fiber', label: 'Fibra', dot: 'bg-sky-400' },
+                ] as const
+              ).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setDietMetric(item.id)}
+                  className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                    dietMetric === item.id
+                      ? 'bg-slate-800 border-emerald-500/50 text-white'
+                      : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {item.dot && <span className={`w-2 h-2 rounded-full ${item.dot}`} />}
+                  <span>{item.label}</span>
+                </button>
+              ))}
+            </div>
+
+            {dietHasAnyData ? (
+              <div className="h-64 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart
+                    data={dietTrendData}
+                    margin={{ top: 8, right: dietMetric === 'all' || dietMetric === 'kcal' ? 4 : 12, left: -16, bottom: 0 }}
+                  >
+                    <CartesianGrid stroke="#1e293b" strokeDasharray="3 3" vertical={false} />
+                    <XAxis
+                      dataKey="day"
+                      tick={{ fill: '#94a3b8', fontSize: 11 }}
+                      axisLine={false}
+                      tickLine={false}
+                      minTickGap={16}
+                    />
+                    <YAxis
+                      yAxisId="grams"
+                      tick={{ fill: '#94a3b8', fontSize: 11 }}
+                      axisLine={false}
+                      tickLine={false}
+                      hide={dietMetric === 'kcal'}
+                      unit="g"
+                      width={44}
+                      domain={[
+                        0,
+                        (dataMax: number) => {
+                          const maxGoal =
+                            dietMetric === 'protein'
+                              ? nutritionGoals.protein || 0
+                              : dietMetric === 'fat'
+                                ? nutritionGoals.fat || 0
+                                : dietMetric === 'fiber'
+                                  ? nutritionGoals.fiber || 0
+                                  : Math.max(
+                                      nutritionGoals.protein || 0,
+                                      nutritionGoals.fat || 0,
+                                      nutritionGoals.fiber || 0
+                                    );
+                          return Math.ceil((Math.max(dataMax, maxGoal) * 1.12) / 10) * 10;
+                        },
+                      ]}
+                    />
+                    <YAxis
+                      yAxisId="kcal"
+                      orientation="right"
+                      tick={{ fill: '#f59e0b', fontSize: 11 }}
+                      axisLine={false}
+                      tickLine={false}
+                      hide={dietMetric !== 'all' && dietMetric !== 'kcal'}
+                      width={46}
+                      domain={[
+                        0,
+                        (dataMax: number) =>
+                          Math.ceil((Math.max(dataMax, nutritionGoals.calories || 0) * 1.1) / 100) * 100,
+                      ]}
+                    />
+                    {nutritionGoals.calories > 0 &&
+                      (dietMetric === 'all' || dietMetric === 'kcal') && (
+                        <ReferenceLine
+                          yAxisId="kcal"
+                          y={nutritionGoals.calories}
+                          stroke="#f59e0b"
+                          strokeDasharray="5 4"
+                          strokeOpacity={0.75}
+                          label={{
+                            value: dietMetric === 'kcal' ? `Meta ${nutritionGoals.calories} kcal` : `${nutritionGoals.calories} kcal`,
+                            position: 'insideTopRight',
+                            fill: '#fbbf24',
+                            fontSize: 10,
+                          }}
+                        />
+                      )}
+                    {nutritionGoals.protein > 0 &&
+                      (dietMetric === 'all' || dietMetric === 'protein') && (
+                        <ReferenceLine
+                          yAxisId="grams"
+                          y={nutritionGoals.protein}
+                          stroke="#10b981"
+                          strokeDasharray="5 4"
+                          strokeOpacity={0.7}
+                          label={{
+                            value: dietMetric === 'protein' ? `Meta ${nutritionGoals.protein}g` : `P ${nutritionGoals.protein}g`,
+                            position: 'insideTopLeft',
+                            fill: '#34d399',
+                            fontSize: 10,
+                          }}
+                        />
+                      )}
+                    {nutritionGoals.fat > 0 &&
+                      (dietMetric === 'all' || dietMetric === 'fat') && (
+                        <ReferenceLine
+                          yAxisId="grams"
+                          y={nutritionGoals.fat}
+                          stroke="#f43f5e"
+                          strokeDasharray="5 4"
+                          strokeOpacity={0.7}
+                          label={{
+                            value: dietMetric === 'fat' ? `Meta ${nutritionGoals.fat}g` : `G ${nutritionGoals.fat}g`,
+                            position: 'insideTopLeft',
+                            fill: '#fb7185',
+                            fontSize: 10,
+                          }}
+                        />
+                      )}
+                    {nutritionGoals.fiber > 0 &&
+                      (dietMetric === 'all' || dietMetric === 'fiber') && (
+                        <ReferenceLine
+                          yAxisId="grams"
+                          y={nutritionGoals.fiber}
+                          stroke="#38bdf8"
+                          strokeDasharray="5 4"
+                          strokeOpacity={0.7}
+                          label={{
+                            value: dietMetric === 'fiber' ? `Meta ${nutritionGoals.fiber}g` : `F ${nutritionGoals.fiber}g`,
+                            position: 'insideTopLeft',
+                            fill: '#7dd3fc',
+                            fontSize: 10,
+                          }}
+                        />
+                      )}
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: '#0f172a',
+                        border: '1px solid #334155',
+                        borderRadius: '10px',
+                        fontSize: '12px',
+                        color: '#f8fafc',
+                      }}
+                      formatter={(val: unknown, name: unknown) => {
+                        const label = String(name);
+                        const num = String(val);
+                        if (label.toLowerCase().includes('kcal')) return [`${num} kcal`, label];
+                        return [`${num} g`, label];
+                      }}
+                    />
+                    {(dietMetric === 'all' || dietMetric === 'kcal') && (
+                      <Line
+                        yAxisId="kcal"
+                        type="monotone"
+                        dataKey="kcal"
+                        name="Kcal"
+                        stroke="#f59e0b"
+                        strokeWidth={2.5}
+                        dot={{ r: 2.5, fill: '#f59e0b' }}
+                        activeDot={{ r: 4.5 }}
+                      />
+                    )}
+                    {(dietMetric === 'all' || dietMetric === 'protein') && (
+                      <Line
+                        yAxisId="grams"
+                        type="monotone"
+                        dataKey="protein"
+                        name="Proteína"
+                        stroke="#10b981"
+                        strokeWidth={2.2}
+                        dot={{ r: 2.5, fill: '#10b981' }}
+                        activeDot={{ r: 4.5 }}
+                      />
+                    )}
+                    {(dietMetric === 'all' || dietMetric === 'fat') && (
+                      <Line
+                        yAxisId="grams"
+                        type="monotone"
+                        dataKey="fat"
+                        name="Gordura"
+                        stroke="#f43f5e"
+                        strokeWidth={2}
+                        dot={{ r: 2.5, fill: '#f43f5e' }}
+                        activeDot={{ r: 4.5 }}
+                      />
+                    )}
+                    {(dietMetric === 'all' || dietMetric === 'fiber') && (
+                      <Line
+                        yAxisId="grams"
+                        type="monotone"
+                        dataKey="fiber"
+                        name="Fibra"
+                        stroke="#38bdf8"
+                        strokeWidth={2}
+                        dot={{ r: 2.5, fill: '#38bdf8' }}
+                        activeDot={{ r: 4.5 }}
+                      />
+                    )}
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            ) : (
+              <div className="h-44 flex items-center justify-center text-xs text-slate-500 border border-dashed border-slate-800 rounded-xl">
+                Lance alimentos nos dias recentes para visualizar as linhas de consumo.
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-slate-400 tabular-nums">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-0.5 rounded-full bg-amber-400" />
+                Kcal{nutritionGoals.calories > 0 ? ` (meta ${nutritionGoals.calories})` : ''}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-0.5 rounded-full bg-emerald-400" />
+                Proteína{nutritionGoals.protein > 0 ? ` (meta ${nutritionGoals.protein}g)` : ' (g)'}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-0.5 rounded-full bg-rose-400" />
+                Gordura{nutritionGoals.fat > 0 ? ` (meta ${nutritionGoals.fat}g)` : ' (g)'}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-0.5 rounded-full bg-sky-400" />
+                Fibra{nutritionGoals.fiber > 0 ? ` (meta ${nutritionGoals.fiber}g)` : ' (g)'}
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-slate-500">
+                <span className="w-3 border-t border-dashed border-slate-400" />
+                Linhas tracejadas = metas
+              </span>
+            </div>
+          </section>
         </div>
       ) : subTab === 'history' ? (
         /* HISTÓRICO DAS REFEIÇÕES */
@@ -836,27 +1156,150 @@ export default function NutritionView({
             </form>
 
             <section className="lg:col-span-8 bg-slate-900/90 border border-slate-800/90 rounded-2xl p-4 sm:p-5 space-y-4">
-              <h2 className="text-base font-bold text-white">Evolução corporal</h2>
-              <div className="h-64 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={bodyChartData} margin={{ top: 6, right: 12, left: -18, bottom: 0 }}>
-                    <CartesianGrid stroke="#1e293b" strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="date" tick={{ fill: '#94a3b8', fontSize: 11 }} axisLine={false} tickLine={false} />
-                    <YAxis tick={{ fill: '#94a3b8', fontSize: 11 }} axisLine={false} tickLine={false} domain={['auto', 'auto']} />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: '#0f172a',
-                        border: '1px solid #334155',
-                        borderRadius: '10px',
-                        fontSize: '12px',
-                        color: '#f8fafc',
-                      }}
-                    />
-                    <Line type="monotone" dataKey="weight" name="Peso (kg)" stroke="#f59e0b" strokeWidth={2.5} dot={{ r: 3 }} />
-                    <Line type="monotone" dataKey="muscleMass" name="Músculo (kg)" stroke="#10b981" strokeWidth={2} dot={{ r: 3 }} />
-                    <Line type="monotone" dataKey="bodyFat" name="Gordura (%)" stroke="#38bdf8" strokeWidth={2} dot={{ r: 3 }} />
-                  </LineChart>
-                </ResponsiveContainer>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div>
+                  <h2 className="text-base font-bold text-white">Evolução corporal</h2>
+                  <p className="text-xs text-slate-400">
+                    Escala ajustada ao seu intervalo para destacar pequenas variações
+                  </p>
+                </div>
+                <div className="flex items-center gap-1 p-0.5 bg-slate-950 border border-slate-800 rounded-lg self-start overflow-x-auto max-w-full">
+                  {(
+                    [
+                      ['weight', 'Peso'],
+                      ['muscleMass', 'Músculo'],
+                      ['bodyFat', 'Gordura'],
+                      ['all', 'Comparar'],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setBodyChartView(key)}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+                        bodyChartView === key
+                          ? 'bg-emerald-500 text-slate-950 font-bold'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {bodyChartData.length > 0 ? (
+                <div className="h-64 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={bodyChartData} margin={{ top: 8, right: bodyChartView === 'all' ? 4 : 12, left: -12, bottom: 0 }}>
+                      <CartesianGrid stroke="#1e293b" strokeDasharray="3 3" vertical={false} />
+                      <XAxis dataKey="date" tick={{ fill: '#94a3b8', fontSize: 11 }} axisLine={false} tickLine={false} />
+                      <YAxis
+                        yAxisId="left"
+                        tick={{ fill: '#94a3b8', fontSize: 11 }}
+                        axisLine={false}
+                        tickLine={false}
+                        allowDecimals
+                        tickCount={6}
+                        width={46}
+                        unit={bodyChartView === 'bodyFat' ? '%' : ' kg'}
+                        domain={
+                          bodyChartView === 'weight'
+                            ? bodyDomains.weight
+                            : bodyChartView === 'muscleMass'
+                              ? bodyDomains.muscleMass
+                              : bodyChartView === 'bodyFat'
+                                ? bodyDomains.bodyFat
+                                : bodyDomains.weight
+                        }
+                      />
+                      {bodyChartView === 'all' && (
+                        <YAxis
+                          yAxisId="right"
+                          orientation="right"
+                          tick={{ fill: '#94a3b8', fontSize: 11 }}
+                          axisLine={false}
+                          tickLine={false}
+                          allowDecimals
+                          tickCount={6}
+                          width={42}
+                          domain={bodyDomains.secondary}
+                        />
+                      )}
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: '#0f172a',
+                          border: '1px solid #334155',
+                          borderRadius: '10px',
+                          fontSize: '12px',
+                          color: '#f8fafc',
+                        }}
+                        formatter={(val: unknown, name: unknown) => {
+                          const label = String(name);
+                          const unit = label.includes('%') ? '%' : ' kg';
+                          return [`${Number(val).toFixed(1)}${unit}`, label];
+                        }}
+                      />
+                      {(bodyChartView === 'weight' || bodyChartView === 'all') && (
+                        <Line
+                          yAxisId="left"
+                          type="monotone"
+                          dataKey="weight"
+                          name="Peso (kg)"
+                          stroke="#f59e0b"
+                          strokeWidth={2.5}
+                          dot={{ r: 3.5, fill: '#f59e0b' }}
+                          activeDot={{ r: 5 }}
+                        />
+                      )}
+                      {(bodyChartView === 'muscleMass' || bodyChartView === 'all') && (
+                        <Line
+                          yAxisId={bodyChartView === 'all' ? 'right' : 'left'}
+                          type="monotone"
+                          dataKey="muscleMass"
+                          name="Músculo (kg)"
+                          stroke="#10b981"
+                          strokeWidth={2.3}
+                          dot={{ r: 3.5, fill: '#10b981' }}
+                          activeDot={{ r: 5 }}
+                          connectNulls
+                        />
+                      )}
+                      {(bodyChartView === 'bodyFat' || bodyChartView === 'all') && (
+                        <Line
+                          yAxisId={bodyChartView === 'all' ? 'right' : 'left'}
+                          type="monotone"
+                          dataKey="bodyFat"
+                          name="Gordura (%)"
+                          stroke="#38bdf8"
+                          strokeWidth={2.3}
+                          dot={{ r: 3.5, fill: '#38bdf8' }}
+                          activeDot={{ r: 5 }}
+                          connectNulls
+                        />
+                      )}
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              ) : (
+                <div className="h-56 flex items-center justify-center text-xs text-slate-500 border border-dashed border-slate-800 rounded-xl">
+                  Registre sua primeira pesagem para acompanhar a evolução.
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-slate-400">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-0.5 rounded-full bg-amber-400" />
+                  Peso (kg)
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-0.5 rounded-full bg-emerald-400" />
+                  Músculo (kg)
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-0.5 rounded-full bg-sky-400" />
+                  Gordura (%)
+                </span>
               </div>
             </section>
           </div>
