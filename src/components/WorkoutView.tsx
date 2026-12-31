@@ -1035,8 +1035,10 @@ export default function WorkoutView({
                           <div className="text-[11px] text-slate-400 flex flex-wrap items-center gap-1.5 mt-0.5">
                             <span>{detectMuscleGroup(ex.name)}</span>
                             <span>·</span>
-                            <span>
-                              {ex.targetSets || 3} séries × {ex.targetReps || '8-12'}
+                            <span className="text-slate-300">
+                              {ex.hasWarmup ? 'Aquec. · ' : ''}
+                              {ex.hasAdjustments !== false ? 'Ajuste 1 · Ajuste 2 · ' : ''}
+                              {ex.targetSets || 2}× {ex.targetReps || '6-10'}
                             </span>
                             {lastWork && (
                               <>

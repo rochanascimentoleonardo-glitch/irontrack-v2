@@ -17,6 +17,8 @@ export interface ExerciseItem {
   imageUrl?: string;
   targetSets?: number;
   targetReps?: string;
+  hasWarmup?: boolean;
+  hasAdjustments?: boolean;
   substitutedFrom?: string;
 }
 

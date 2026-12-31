@@ -54,7 +54,10 @@ import {
   playRestBeep,
 } from './utils/metrics';
 
+const CURRENT_SPLITS_VERSION = 2;
+
 interface PersistedState {
+  splitsVersion?: number;
   splits: WorkoutSplit[];
   history: WorkoutRecord[];
   cardioLogs: CardioLog[];
@@ -68,6 +71,7 @@ interface PersistedState {
 }
 
 const buildSeedState = (): PersistedState => ({
+  splitsVersion: CURRENT_SPLITS_VERSION,
   splits: DEFAULT_SPLITS,
   history: [],
   cardioLogs: [],
@@ -82,15 +86,41 @@ const buildSeedState = (): PersistedState => ({
 
 const stripSplitSubtitle = (name: string): string => name.replace(/\s*\([^)]*\)\s*$/, '').trim();
 
+const normalizeExKey = (name: string): string =>
+  name
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+
 const normalizePersistedState = (parsed: Partial<PersistedState>): PersistedState => {
+  const needsPdfMigration = (Number(parsed.splitsVersion) || 0) < CURRENT_SPLITS_VERSION;
   const normalizedSplits =
-    Array.isArray(parsed.splits) && parsed.splits.length
-      ? parsed.splits.map((s) => ({ ...s, name: stripSplitSubtitle(s.name), focus: '' }))
+    !needsPdfMigration && Array.isArray(parsed.splits) && parsed.splits.length
+      ? parsed.splits.map((s) => {
+          const defaultSplit = DEFAULT_SPLITS.find((ds) => ds.id === s.id);
+          return {
+            ...s,
+            name: stripSplitSubtitle(s.name),
+            focus: '',
+            exercises: (s.exercises || []).map((ex) => {
+              const matched = defaultSplit?.exercises.find(
+                (de) => normalizeExKey(de.name) === normalizeExKey(ex.name)
+              );
+              return {
+                ...ex,
+                hasWarmup: ex.hasWarmup ?? matched?.hasWarmup ?? false,
+                hasAdjustments: ex.hasAdjustments ?? matched?.hasAdjustments ?? true,
+              };
+            }),
+          };
+        })
       : DEFAULT_SPLITS;
   const normalizedHistory = Array.isArray(parsed.history)
     ? parsed.history.map((h) => ({ ...h, splitName: stripSplitSubtitle(h.splitName) }))
     : [];
   return {
+    splitsVersion: CURRENT_SPLITS_VERSION,
     splits: normalizedSplits,
     history: normalizedHistory,
     cardioLogs: Array.isArray(parsed.cardioLogs) ? parsed.cardioLogs : [],
@@ -214,6 +244,7 @@ export default function App() {
 
   const currentPayload: PersistedState = useMemo(
     () => ({
+      splitsVersion: CURRENT_SPLITS_VERSION,
       splits,
       history,
       cardioLogs,
@@ -485,8 +516,10 @@ export default function App() {
           (s) => s.completed && s.type === setType && Number(s.weight) > 0
         );
         if (matchingSet) return String(matchingSet.weight);
-        const anySet = ex.sets.find((s) => s.completed && Number(s.weight) > 0);
-        if (anySet) return String(anySet.weight);
+        if (setType === 'working') {
+          const anySet = ex.sets.find((s) => s.completed && Number(s.weight) > 0);
+          if (anySet) return String(anySet.weight);
+        }
       }
       return '';
     },
@@ -496,18 +529,35 @@ export default function App() {
   // Workout handlers
   const handleStartWorkout = (split: WorkoutSplit, moodBefore: string | null, moodNote: string) => {
     const nowIso = new Date().toISOString();
+    const stamp = Date.now();
     const exercises = split.exercises.map((ex) => {
-      const count = ex.targetSets || 3;
-      const sets = Array.from({ length: count + 1 }, (_, i) => {
-        const type: SetType = i === 0 ? 'warmup' : 'working';
-        return {
-          id: `${ex.id}-s-${i}-${Date.now()}`,
-          type,
-          weight: getLastWeightForExercise(ex.name, type),
-          reps: i === 0 ? '12' : '10',
-          completed: false,
-        };
-      });
+      const workCount = ex.targetSets || 2;
+      const defaultSplit = DEFAULT_SPLITS.find((ds) => ds.id === split.id);
+      const matched = defaultSplit?.exercises.find(
+        (de) => normalizeExKey(de.name) === normalizeExKey(ex.name)
+      );
+      const includeWarmup = ex.hasWarmup ?? matched?.hasWarmup ?? false;
+      const includeAdjustments = ex.hasAdjustments ?? matched?.hasAdjustments ?? true;
+
+      const setTypes: Array<{ type: SetType; defaultReps: string }> = [];
+      if (includeWarmup) {
+        setTypes.push({ type: 'warmup', defaultReps: '12' });
+      }
+      if (includeAdjustments) {
+        setTypes.push({ type: 'feeder1', defaultReps: '5' });
+        setTypes.push({ type: 'feeder2', defaultReps: '3' });
+      }
+      for (let i = 0; i < workCount; i++) {
+        setTypes.push({ type: 'working', defaultReps: '8' });
+      }
+
+      const sets = setTypes.map((st, idx) => ({
+        id: `${ex.id}-s-${idx}-${stamp}`,
+        type: st.type,
+        weight: getLastWeightForExercise(ex.name, st.type),
+        reps: st.defaultReps,
+        completed: false,
+      }));
       return { ...ex, sets };
     });
 
