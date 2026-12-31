@@ -32,7 +32,8 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { MOOD_OPTIONS, SET_TYPE_LABELS } from '../data/catalog';
+import BodyRecoveryMap from './BodyRecoveryMap';
+import { MOOD_OPTIONS, SET_TYPE_LABELS, WEEKLY_SCHEDULE } from '../data/catalog';
 import {
   ActiveWorkout,
   BodyMetric,
@@ -324,6 +325,12 @@ export default function WorkoutView({
       })
       .sort((a, b) => (b.latest.date || '').localeCompare(a.latest.date || ''));
   }, [history, currentWeightKg, dropReasons]);
+
+  const todaySplit = useMemo(() => {
+    const dayIndex = new Date().getDay();
+    const slot = WEEKLY_SCHEDULE.find((s) => s.dayIndex === dayIndex);
+    return slot?.splitId ? splits.find((s) => s.id === slot.splitId) || null : null;
+  }, [splits]);
 
   const weeklyAnalysis = useMemo(
     () =>
@@ -1266,6 +1273,26 @@ export default function WorkoutView({
 
       {subTab === 'personal' && (
         <div className="space-y-4">
+          {/* Recuperação do Corpo & Mapa Muscular Interativo */}
+          <BodyRecoveryMap
+            history={history}
+            cardioLogs={cardioLogs}
+            nutritionLogs={nutritionLogs}
+            nutritionGoals={nutritionGoals}
+            waterByDate={waterByDate}
+            currentWeightKg={currentWeightKg}
+            todaySplit={todaySplit}
+            onStartTodaySplit={
+              todaySplit
+                ? () => {
+                    setPreMoodSplit(todaySplit);
+                    setMoodChoice('good');
+                    setMoodNote('');
+                  }
+                : undefined
+            }
+          />
+
           {/* Análise Semanal Completa (7 dias vs 7 dias anteriores) */}
           <section className="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-4 sm:p-5 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center gap-4">
