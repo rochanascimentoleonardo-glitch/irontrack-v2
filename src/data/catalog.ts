@@ -224,32 +224,7 @@ export const DEFAULT_SPLITS: WorkoutSplit[] = [
   },
 ];
 
-export const DEFAULT_FOODS: FoodItem[] = [
-  { id: 'frango', name: 'Peito de frango grelhado', measureLabel: '1 filé médio (120g)', gramsPerMeasure: 120, kcal: 165, protein: 31, carbs: 0, fat: 3.6, fiber: 0 },
-  { id: 'arroz', name: 'Arroz branco cozido', measureLabel: '1 col. servir (45g)', gramsPerMeasure: 45, kcal: 128, protein: 2.5, carbs: 28, fat: 0.3, fiber: 1.6 },
-  { id: 'feijao', name: 'Feijão carioca cozido', measureLabel: '1 concha (80g)', gramsPerMeasure: 80, kcal: 76, protein: 4.8, carbs: 13.6, fat: 0.5, fiber: 8.5 },
-  { id: 'ovo', name: 'Ovo inteiro cozido', measureLabel: '1 unidade (50g)', gramsPerMeasure: 50, kcal: 146, protein: 13, carbs: 0.6, fat: 9.5, fiber: 0 },
-  { id: 'whey', name: 'Whey Protein concentrado', measureLabel: '1 scoop (30g)', gramsPerMeasure: 30, kcal: 400, protein: 80, carbs: 8, fat: 5, fiber: 0 },
-  { id: 'aveia', name: 'Aveia em flocos', measureLabel: '1 col. sopa (15g)', gramsPerMeasure: 15, kcal: 394, protein: 13.9, carbs: 66.6, fat: 8.5, fiber: 9.1 },
-  { id: 'banana', name: 'Banana prata', measureLabel: '1 unidade (70g)', gramsPerMeasure: 70, kcal: 98, protein: 1.3, carbs: 26, fat: 0.1, fiber: 2.0 },
-  { id: 'pao', name: 'Pão integral', measureLabel: '1 fatia (25g)', gramsPerMeasure: 25, kcal: 253, protein: 9.4, carbs: 49.9, fat: 3.7, fiber: 6.9 },
-  { id: 'patinho', name: 'Patinho moído cozido', measureLabel: '1 col. servir (100g)', gramsPerMeasure: 100, kcal: 219, protein: 35.9, carbs: 0, fat: 7.3, fiber: 0 },
-  { id: 'batata', name: 'Batata doce cozida', measureLabel: '1 unidade média (130g)', gramsPerMeasure: 130, kcal: 77, protein: 0.6, carbs: 18.4, fat: 0.1, fiber: 2.2 },
-  { id: 'azeite', name: 'Azeite de oliva extra virgem', measureLabel: '1 col. sopa (13g)', gramsPerMeasure: 13, kcal: 884, protein: 0, carbs: 0, fat: 100, fiber: 0 },
-  { id: 'iogurte', name: 'Iogurte natural desnatado', measureLabel: '1 pote (170g)', gramsPerMeasure: 170, kcal: 41, protein: 3.8, carbs: 5.8, fat: 0.3, fiber: 0 },
-  { id: 'pasta', name: 'Pasta de amendoim integral', measureLabel: '1 col. sopa (15g)', gramsPerMeasure: 15, kcal: 588, protein: 25, carbs: 20, fat: 50, fiber: 6 },
-  { id: 'salada', name: 'Brócolis cozido', measureLabel: '1 xícara (90g)', gramsPerMeasure: 90, kcal: 35, protein: 2.4, carbs: 7.2, fat: 0.4, fiber: 3.3 },
-  { id: 'granola', name: 'Granola', measureLabel: '1 col. sopa (20g)', gramsPerMeasure: 20, kcal: 421, protein: 9.0, carbs: 71.0, fat: 11.2, fiber: 7.0 },
-  { id: 'mamao', name: 'Mamão', measureLabel: '1 fatia média (140g)', gramsPerMeasure: 140, kcal: 40, protein: 0.5, carbs: 10.4, fat: 0.1, fiber: 1.0 },
-  { id: 'maca', name: 'Maçã', measureLabel: '1 unidade média (130g)', gramsPerMeasure: 130, kcal: 56, protein: 0.3, carbs: 15.2, fat: 0, fiber: 1.3 },
-  { id: 'kiwi', name: 'Kiwi', measureLabel: '1 unidade média (76g)', gramsPerMeasure: 76, kcal: 51, protein: 1.3, carbs: 11.5, fat: 0.6, fiber: 2.7 },
-  { id: 'uva', name: 'Uva', measureLabel: '1 cacho pequeno (100g)', gramsPerMeasure: 100, kcal: 53, protein: 0.7, carbs: 13.6, fat: 0.2, fiber: 0.9 },
-  { id: 'mel', name: 'Mel', measureLabel: '1 col. sopa (15g)', gramsPerMeasure: 15, kcal: 309, protein: 0, carbs: 84.0, fat: 0, fiber: 0 },
-  { id: 'hamburguer_caseiro', name: 'Bife de hambúrguer (caseiro)', measureLabel: '1 unidade (120g)', gramsPerMeasure: 120, kcal: 215, protein: 26.0, carbs: 0.5, fat: 12.0, fiber: 0 },
-  { id: 'pizza', name: 'Pizza (mussarela)', measureLabel: '1 fatia média (100g)', gramsPerMeasure: 100, kcal: 266, protein: 11.4, carbs: 33.0, fat: 9.7, fiber: 2.0 },
-  { id: 'coca_zero', name: 'Coca-Cola Zero', measureLabel: '1 lata (350ml)', gramsPerMeasure: 350, kcal: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 },
-  { id: 'suco_uva', name: 'Suco integral de uva', measureLabel: '1 copo (200ml)', gramsPerMeasure: 200, kcal: 62, protein: 0.4, carbs: 15.0, fat: 0, fiber: 0.2 },
-];
+export { DEFAULT_FOODS } from './foodsDatabase';
 
 export const createInitialBodyMetrics = (): BodyMetric[] => [];
 

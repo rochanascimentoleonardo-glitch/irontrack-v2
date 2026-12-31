@@ -62,6 +62,7 @@ interface PersistedState {
   nutritionLogs: NutritionLog[];
   nutritionGoals: NutritionGoals;
   waterByDate: Record<string, number>;
+  gutNotesByDate: Record<string, string>;
   customFoods: FoodItem[];
   dropReasons: DropReasonMap;
 }
@@ -74,6 +75,7 @@ const buildSeedState = (): PersistedState => ({
   nutritionLogs: [],
   nutritionGoals: DEFAULT_NUTRITION_GOALS,
   waterByDate: {},
+  gutNotesByDate: {},
   customFoods: [],
   dropReasons: {},
 });
@@ -96,6 +98,8 @@ const normalizePersistedState = (parsed: Partial<PersistedState>): PersistedStat
     nutritionLogs: Array.isArray(parsed.nutritionLogs) ? parsed.nutritionLogs : [],
     nutritionGoals: { ...DEFAULT_NUTRITION_GOALS, ...(parsed.nutritionGoals || {}) },
     waterByDate: parsed.waterByDate && typeof parsed.waterByDate === 'object' ? parsed.waterByDate : {},
+    gutNotesByDate:
+      parsed.gutNotesByDate && typeof parsed.gutNotesByDate === 'object' ? parsed.gutNotesByDate : {},
     customFoods: Array.isArray(parsed.customFoods) ? parsed.customFoods : [],
     dropReasons: parsed.dropReasons && typeof parsed.dropReasons === 'object' ? parsed.dropReasons : {},
   };
@@ -159,6 +163,7 @@ export default function App() {
   const [nutritionLogs, setNutritionLogs] = useState<NutritionLog[]>(initial.nutritionLogs);
   const [nutritionGoals, setNutritionGoals] = useState<NutritionGoals>(initial.nutritionGoals);
   const [waterByDate, setWaterByDate] = useState<Record<string, number>>(initial.waterByDate);
+  const [gutNotesByDate, setGutNotesByDate] = useState<Record<string, string>>(initial.gutNotesByDate);
   const [customFoods, setCustomFoods] = useState<FoodItem[]>(initial.customFoods);
   const [dropReasons, setDropReasons] = useState<DropReasonMap>(initial.dropReasons);
 
@@ -202,6 +207,7 @@ export default function App() {
     setNutritionLogs(next.nutritionLogs);
     setNutritionGoals(next.nutritionGoals);
     setWaterByDate(next.waterByDate);
+    setGutNotesByDate(next.gutNotesByDate);
     setCustomFoods(next.customFoods);
     setDropReasons(next.dropReasons);
   }, []);
@@ -215,10 +221,22 @@ export default function App() {
       nutritionLogs,
       nutritionGoals,
       waterByDate,
+      gutNotesByDate,
       customFoods,
       dropReasons,
     }),
-    [splits, history, cardioLogs, bodyMetrics, nutritionLogs, nutritionGoals, waterByDate, customFoods, dropReasons]
+    [
+      splits,
+      history,
+      cardioLogs,
+      bodyMetrics,
+      nutritionLogs,
+      nutritionGoals,
+      waterByDate,
+      gutNotesByDate,
+      customFoods,
+      dropReasons,
+    ]
   );
 
   // Persist to localStorage automatically
@@ -768,6 +786,7 @@ export default function App() {
       nutritionLogs,
       nutritionGoals,
       waterByDate,
+      gutNotesByDate,
       customFoods,
       dropReasons,
     };
@@ -797,6 +816,7 @@ export default function App() {
         if (Array.isArray(data.nutritionLogs)) setNutritionLogs(data.nutritionLogs);
         if (data.nutritionGoals) setNutritionGoals({ ...DEFAULT_NUTRITION_GOALS, ...data.nutritionGoals });
         if (data.waterByDate) setWaterByDate(data.waterByDate);
+        if (data.gutNotesByDate) setGutNotesByDate(data.gutNotesByDate);
         if (Array.isArray(data.customFoods)) setCustomFoods(data.customFoods);
         if (data.dropReasons) setDropReasons(data.dropReasons);
         showToast('Backup completo restaurado!');
@@ -816,6 +836,7 @@ export default function App() {
     setNutritionLogs(seed.nutritionLogs);
     setNutritionGoals(seed.nutritionGoals);
     setWaterByDate(seed.waterByDate);
+    setGutNotesByDate(seed.gutNotesByDate);
     setCustomFoods(seed.customFoods);
     setDropReasons(seed.dropReasons);
     setActiveWorkout(null);
@@ -988,6 +1009,7 @@ export default function App() {
             nutritionLogs={nutritionLogs}
             nutritionGoals={nutritionGoals}
             waterByDate={waterByDate}
+            gutNotesByDate={gutNotesByDate}
             customFoods={customFoods}
             bodyMetrics={bodyMetrics}
             onUpdateGoals={setNutritionGoals}
@@ -1008,6 +1030,16 @@ export default function App() {
                 [date]: Math.max(0, (prev[date] || 0) + deltaMl),
               }));
             }}
+            onUpdateGutNote={(date, note) => {
+              setGutNotesByDate((prev) => {
+                const next = { ...prev };
+                const trimmed = note.trim();
+                if (trimmed) next[date] = trimmed;
+                else delete next[date];
+                return next;
+              });
+              showToast(note.trim() ? 'Observação intestinal salva.' : 'Observação removida.', 'info');
+            }}
             onAddCustomFood={(food) => {
               setCustomFoods((prev) => [...prev, food]);
               showToast(`Alimento "${food.name}" cadastrado.`);
@@ -1024,8 +1056,6 @@ export default function App() {
 
         {activeTab === 'settings' && (
           <SettingsView
-            history={history}
-            currentWeightKg={currentWeightKg}
             syncId={syncId}
             syncStatus={syncStatus}
             syncError={syncError}
@@ -1036,10 +1066,6 @@ export default function App() {
             onExportJSON={handleExportJSON}
             onImportJSON={handleImportJSON}
             onPrintReport={() => window.print()}
-            onDeleteWorkout={(id) => {
-              setHistory((prev) => prev.filter((h) => h.id !== id));
-              showToast('Treino removido do histórico.', 'info');
-            }}
             onResetDefaults={handleResetDefaults}
           />
         )}

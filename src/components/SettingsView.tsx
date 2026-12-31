@@ -5,25 +5,15 @@ import {
   CloudOff,
   Copy,
   Download,
-  Flame,
   Printer,
   RefreshCw,
   RotateCcw,
-  Trash2,
   Upload,
 } from 'lucide-react';
-import { WorkoutRecord } from '../types';
-import {
-  computeWorkoutMetrics,
-  formatDateBR,
-  getDemandBadgeClass,
-} from '../utils/metrics';
 
 export type SyncStatus = 'connecting' | 'connected' | 'syncing' | 'offline' | 'error';
 
 interface SettingsViewProps {
-  history: WorkoutRecord[];
-  currentWeightKg: number;
   syncId: string;
   syncStatus: SyncStatus;
   syncError: string | null;
@@ -34,13 +24,10 @@ interface SettingsViewProps {
   onExportJSON: () => void;
   onImportJSON: (file: File) => void;
   onPrintReport: () => void;
-  onDeleteWorkout: (id: string) => void;
   onResetDefaults: () => void;
 }
 
 export default function SettingsView({
-  history,
-  currentWeightKg,
   syncId,
   syncStatus,
   syncError,
@@ -51,13 +38,11 @@ export default function SettingsView({
   onExportJSON,
   onImportJSON,
   onPrintReport,
-  onDeleteWorkout,
   onResetDefaults,
 }: SettingsViewProps) {
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [codeInput, setCodeInput] = useState(syncId);
   const [copied, setCopied] = useState(false);
-  const sortedHistory = [...history].sort((a, b) => b.date.localeCompare(a.date));
 
   const handleCopy = async () => {
     try {
@@ -252,69 +237,6 @@ export default function SettingsView({
           <div className="text-xs text-slate-400">Zera histórico e mantém as fichas</div>
         </button>
       </div>
-
-      {/* Workout History */}
-      <section className="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-4 sm:p-5">
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-base font-bold text-white">Histórico de treinos</h2>
-          <span className="text-xs text-slate-400 tabular-nums">{sortedHistory.length} sessões</span>
-        </div>
-
-        {sortedHistory.length === 0 ? (
-          <p className="text-sm text-slate-500 py-4">Nenhum treino salvo no histórico.</p>
-        ) : (
-          <div className="divide-y divide-slate-800/80">
-            {sortedHistory.map((item) => {
-              const m = computeWorkoutMetrics(item, currentWeightKg);
-              const demand = item.demand || m.demand;
-              const kcal = m.estimatedCalories;
-
-              return (
-                <div
-                  key={item.id}
-                  className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-                >
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-bold text-white">{item.splitName}</span>
-                      <span
-                        className={`px-2 py-0.5 rounded-md border text-[10px] font-bold ${getDemandBadgeClass(
-                          demand.level
-                        )}`}
-                      >
-                        {demand.level} ({demand.score}/100)
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-400 tabular-nums">
-                      <span>{formatDateBR(item.date)}</span>
-                      <span>·</span>
-                      <span>{item.totalVolume.toLocaleString('pt-BR')} kg</span>
-                      <span>·</span>
-                      <span>{item.completedSets} séries</span>
-                      <span>·</span>
-                      <span>{item.durationMinutes} min</span>
-                      <span>·</span>
-                      <span className="text-amber-400 font-semibold inline-flex items-center gap-0.5">
-                        <Flame className="w-3 h-3" />~{kcal} kcal
-                      </span>
-                    </div>
-                    {item.notes && <p className="text-xs text-slate-500">{item.notes}</p>}
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => onDeleteWorkout(item.id)}
-                    aria-label="Excluir treino"
-                    className="w-9 h-9 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 flex items-center justify-center self-end sm:self-auto shrink-0 transition-colors"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
     </div>
   );
 }

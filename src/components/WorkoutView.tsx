@@ -58,7 +58,53 @@ import {
   getExerciseSubstitutionInfo,
   getYoutubeEmbedUrl,
 } from '../utils/metrics';
+import {
+  buildProgressionSummary,
+  computeExerciseProgression,
+  formatKg,
+  ProgressionAction,
+} from '../utils/progression';
 import { buildWeeklyAnalysis } from '../utils/weeklyAnalysis';
+
+const getProgressionStyles = (action: ProgressionAction) => {
+  switch (action) {
+    case 'increase_weight':
+      return {
+        badge: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35',
+        box: 'bg-emerald-500/8 border-emerald-500/25',
+        text: 'text-emerald-300',
+        btn: 'bg-emerald-500 hover:bg-emerald-400 text-slate-950',
+      };
+    case 'increase_reps':
+      return {
+        badge: 'bg-sky-500/15 text-sky-300 border-sky-500/35',
+        box: 'bg-sky-500/8 border-sky-500/25',
+        text: 'text-sky-300',
+        btn: 'bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 border border-sky-500/35',
+      };
+    case 'deload':
+      return {
+        badge: 'bg-rose-500/15 text-rose-300 border-rose-500/35',
+        box: 'bg-rose-500/10 border-rose-500/25',
+        text: 'text-rose-300',
+        btn: 'bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-500/35',
+      };
+    case 'maintain':
+      return {
+        badge: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
+        box: 'bg-amber-500/8 border-amber-500/25',
+        text: 'text-amber-300',
+        btn: 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/35',
+      };
+    default:
+      return {
+        badge: 'bg-slate-800 text-slate-300 border-slate-700',
+        box: 'bg-slate-950/50 border-slate-800',
+        text: 'text-slate-300',
+        btn: 'bg-slate-800 text-slate-200',
+      };
+  }
+};
 
 interface WorkoutViewProps {
   splits: WorkoutSplit[];
@@ -293,6 +339,22 @@ export default function WorkoutView({
     [history, cardioLogs, bodyMetrics, nutritionLogs, nutritionGoals, waterByDate, currentWeightKg]
   );
 
+  const progressionContext = useMemo(
+    () => ({
+      nutritionLogs,
+      nutritionGoals,
+      currentWeightKg,
+    }),
+    [nutritionLogs, nutritionGoals, currentWeightKg]
+  );
+
+  const progressionSummary = useMemo(
+    () => buildProgressionSummary(splits, history, progressionContext),
+    [splits, history, progressionContext]
+  );
+
+  const [progFilter, setProgFilter] = useState<'all' | ProgressionAction>('all');
+
   const openVideo = (splitId: string, ex: ExerciseItem) => {
     setVideoModal({ splitId, ex });
     setVideoDraft(ex.videoUrl || '');
@@ -473,6 +535,11 @@ export default function WorkoutView({
             const doneCount = ex.sets.filter((s) => s.completed).length;
             const totalSets = ex.sets.length;
             const isComplete = totalSets > 0 && doneCount === totalSets;
+            const prog = computeExerciseProgression(ex, history, progressionContext, activeWorkout.splitName);
+            const progStyle = getProgressionStyles(prog.action);
+            const pendingWorkingIndices = ex.sets
+              .map((s, idx) => (!s.completed && s.type === 'working' ? idx : -1))
+              .filter((idx) => idx >= 0);
             const isExpanded =
               viewMode === 'all'
                 ? true
@@ -491,12 +558,20 @@ export default function WorkoutView({
                   }`}
                 >
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       {isComplete && <Check className="w-4 h-4 text-emerald-400 shrink-0" />}
                       <span className="text-sm font-semibold text-white truncate">{ex.name}</span>
+                      {prog.action !== 'baseline' && !isComplete && (
+                        <span
+                          className={`px-1.5 py-0.5 rounded border text-[10px] font-bold shrink-0 ${progStyle.badge}`}
+                        >
+                          {prog.badgeLabel}
+                        </span>
+                      )}
                     </div>
-                    <div className="text-xs text-slate-400 mt-0.5 tabular-nums">
+                    <div className="text-xs text-slate-400 mt-0.5 tabular-nums truncate">
                       {detectMuscleGroup(ex.name)} · {isComplete ? 'Concluído' : `${doneCount}/${totalSets} séries`}
+                      {prog.action !== 'baseline' && !isComplete ? ` · ${prog.headline}` : ''}
                     </div>
                   </div>
                   <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
@@ -562,6 +637,42 @@ export default function WorkoutView({
                       <Video className="w-4 h-4" />
                     </button>
                   </div>
+                </div>
+
+                {/* Live Progression Suggestion */}
+                <div className={`rounded-xl border px-3 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${progStyle.box}`}>
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className={`px-2 py-0.5 rounded-md border text-[10px] font-bold shrink-0 ${progStyle.badge}`}>
+                        {prog.badgeLabel}
+                      </span>
+                      <span className={`text-xs font-bold tabular-nums ${progStyle.text}`}>
+                        {prog.headline}
+                      </span>
+                      {prog.lastSession && (
+                        <span className="text-[11px] text-slate-400 tabular-nums">
+                          · Último: {formatKg(prog.lastSession.topWeight)} kg ({prog.lastSession.repsList.join('/')})
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-slate-300 leading-snug">{prog.reason}</p>
+                  </div>
+                  {prog.suggestedWeight !== null && pendingWorkingIndices.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        pendingWorkingIndices.forEach((idx) => {
+                          onUpdateSet(exIndex, idx, 'weight', String(prog.suggestedWeight));
+                          if (prog.suggestedReps) {
+                            onUpdateSet(exIndex, idx, 'reps', prog.suggestedReps);
+                          }
+                        });
+                      }}
+                      className={`h-8 px-3 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 transition-colors tabular-nums ${progStyle.btn}`}
+                    >
+                      Aplicar {formatKg(prog.suggestedWeight)} kg
+                    </button>
+                  )}
                 </div>
 
                 {/* Sets Table */}
@@ -1338,6 +1449,90 @@ export default function WorkoutView({
                 </ul>
               </div>
             </div>
+          </section>
+
+          {/* Sugestões de Progressão de Carga */}
+          <section className="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-4 sm:p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <TrendingUp className="w-4 h-4 text-emerald-400" />
+                <h2 className="text-base font-bold text-white">Progressão de carga</h2>
+              </div>
+
+              {progressionSummary.items.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      { id: 'all', label: `Todos (${progressionSummary.items.length})` },
+                      { id: 'increase_weight', label: `Subir (${progressionSummary.counts.increaseWeight})` },
+                      { id: 'increase_reps', label: `Reps (${progressionSummary.counts.increaseReps})` },
+                      { id: 'deload', label: `Aliviar (${progressionSummary.counts.deload})` },
+                    ] as Array<{ id: 'all' | ProgressionAction; label: string }>
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setProgFilter(tab.id)}
+                      className={`h-7 px-2.5 rounded-lg text-[11px] font-semibold border transition-colors tabular-nums ${
+                        progFilter === tab.id
+                          ? 'bg-slate-800 border-amber-500/50 text-amber-300'
+                          : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {progressionSummary.items.length === 0 ? (
+              <div className="text-center py-6 text-xs text-slate-500 border border-dashed border-slate-800 rounded-xl">
+                Finalize treinos com séries de trabalho para receber sugestões automáticas de progressão.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {progressionSummary.items
+                  .filter((item) => progFilter === 'all' || item.action === progFilter)
+                  .slice(0, 12)
+                  .map((item) => {
+                    const style = getProgressionStyles(item.action);
+                    return (
+                      <div
+                        key={`${item.splitName}-${item.exerciseName}`}
+                        className={`rounded-xl border p-3.5 space-y-1.5 ${style.box}`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="text-sm font-bold text-white truncate">
+                              {item.exerciseName}
+                            </div>
+                            <div className="text-[11px] text-slate-400 truncate">
+                              {item.splitName} · {item.muscleGroup}
+                              {item.deltaNote ? ` · ${item.deltaNote}` : ''}
+                            </div>
+                          </div>
+                          <span
+                            className={`px-2 py-0.5 rounded-md border text-[10px] font-bold shrink-0 ${style.badge}`}
+                          >
+                            {item.badgeLabel}
+                          </span>
+                        </div>
+
+                        <div className={`text-xs font-bold tabular-nums ${style.text}`}>
+                          {item.headline}
+                          {item.lastSession && (
+                            <span className="text-slate-400 font-normal">
+                              {' '}· Último: {formatKg(item.lastSession.topWeight)} kg ({item.lastSession.repsList.join('/')})
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-slate-300 leading-snug">{item.reason}</p>
+                      </div>
+                    );
+                  })}
+              </div>
+            )}
           </section>
 
           {/* Análise por Divisão */}

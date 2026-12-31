@@ -198,6 +198,7 @@ export interface ExportPayload {
   nutritionLogs: NutritionLog[];
   nutritionGoals: NutritionGoals;
   waterByDate: Record<string, number>;
+  gutNotesByDate?: Record<string, string>;
   customFoods: FoodItem[];
   dropReasons: DropReasonMap;
 }

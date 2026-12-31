@@ -10,6 +10,8 @@ import {
 } from 'recharts';
 import { Droplets, Flame, Pencil, Plus, Settings2, Trash2, X } from 'lucide-react';
 import { DEFAULT_FOODS, MEAL_TYPES } from '../data/catalog';
+import FoodSearchInput from './FoodSearchInput';
+import GutHealthCard from './GutHealthCard';
 import {
   BodyMetric,
   CardioLog,
@@ -32,6 +34,7 @@ interface NutritionViewProps {
   nutritionLogs: NutritionLog[];
   nutritionGoals: NutritionGoals;
   waterByDate: Record<string, number>;
+  gutNotesByDate: Record<string, string>;
   customFoods: FoodItem[];
   bodyMetrics: BodyMetric[];
   onUpdateGoals: (goals: NutritionGoals) => void;
@@ -39,6 +42,7 @@ interface NutritionViewProps {
   onUpdateNutritionLog: (entry: NutritionLog) => void;
   onDeleteNutritionLog: (id: string) => void;
   onAddWater: (date: string, deltaMl: number) => void;
+  onUpdateGutNote: (date: string, note: string) => void;
   onAddCustomFood: (food: FoodItem) => void;
   onAddBodyMetric: (entry: Omit<BodyMetric, 'id'>) => void;
   onDeleteBodyMetric: (id: string) => void;
@@ -50,6 +54,7 @@ export default function NutritionView({
   nutritionLogs,
   nutritionGoals,
   waterByDate,
+  gutNotesByDate,
   customFoods,
   bodyMetrics,
   onUpdateGoals,
@@ -57,6 +62,7 @@ export default function NutritionView({
   onUpdateNutritionLog,
   onDeleteNutritionLog,
   onAddWater,
+  onUpdateGutNote,
   onAddCustomFood,
   onAddBodyMetric,
   onDeleteBodyMetric,
@@ -147,6 +153,39 @@ export default function NutritionView({
       waterPct: Math.min(100, Math.round((waterMl / Math.max(1, nutritionGoals.waterMl)) * 100)),
     };
   }, [nutritionLogs, selectedDate, history, cardioLogs, nutritionGoals, waterByDate, latestWeightKg]);
+
+  const selectedFoodObj = useMemo(
+    () => allFoods.find((f) => f.id === foodId) || null,
+    [allFoods, foodId]
+  );
+
+  const selectedPreview = useMemo(() => {
+    const g = Math.max(1, Number(grams) || 0);
+    if (!selectedFoodObj || !g) return null;
+    const factor = g / 100;
+    return {
+      kcal: Math.round(selectedFoodObj.kcal * factor),
+      protein: Number((selectedFoodObj.protein * factor).toFixed(1)),
+      carbs: Number((selectedFoodObj.carbs * factor).toFixed(1)),
+      fat: Number((selectedFoodObj.fat * factor).toFixed(1)),
+      fiber: Number((selectedFoodObj.fiber * factor).toFixed(1)),
+    };
+  }, [selectedFoodObj, grams]);
+
+  const handleSelectFoodItem = (food: FoodItem, fromOnline?: boolean) => {
+    if (fromOnline && !allFoods.some((f) => f.id === food.id)) {
+      onAddCustomFood(food);
+    }
+    setFoodId(food.id);
+    if (food.gramsPerMeasure > 0 && food.gramsPerMeasure !== 100) {
+      setGrams(String(food.gramsPerMeasure));
+    }
+  };
+
+  const handleRequestCreateFood = (prefillName: string) => {
+    setCfName(prefillName);
+    setShowCustomFood(true);
+  };
 
   const handleAddFood = (e: React.FormEvent) => {
     e.preventDefault();
@@ -484,17 +523,14 @@ export default function NutritionView({
                 ))}
               </select>
 
-              <select
-                value={foodId}
-                onChange={(e) => setFoodId(e.target.value)}
-                className="sm:col-span-5 h-10 bg-slate-950 border border-slate-700 rounded-xl px-3 text-sm text-white focus:outline-none focus:border-emerald-500"
-              >
-                {allFoods.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.name} ({f.measureLabel})
-                  </option>
-                ))}
-              </select>
+              <div className="sm:col-span-5">
+                <FoodSearchInput
+                  foods={allFoods}
+                  selectedFoodId={foodId}
+                  onSelectFood={handleSelectFoodItem}
+                  onCreateFood={handleRequestCreateFood}
+                />
+              </div>
 
               <input
                 type="number"
@@ -512,6 +548,23 @@ export default function NutritionView({
                 <Plus className="w-4 h-4" /> Lançar
               </button>
             </div>
+
+            {selectedFoodObj && selectedPreview && (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 bg-slate-950/50 border border-slate-800/80 rounded-xl px-3 py-2">
+                <span className="tabular-nums">
+                  {grams || 0}g: <strong className="text-white">{selectedPreview.kcal} kcal</strong> · P {selectedPreview.protein}g · C {selectedPreview.carbs}g · G {selectedPreview.fat}g · F {selectedPreview.fiber}g
+                </span>
+                {selectedFoodObj.measureLabel !== '100g' && (
+                  <button
+                    type="button"
+                    onClick={() => setGrams(String(selectedFoodObj.gramsPerMeasure))}
+                    className="text-emerald-400 hover:underline font-medium shrink-0"
+                  >
+                    Usar porção: {selectedFoodObj.measureLabel}
+                  </button>
+                )}
+              </div>
+            )}
           </form>
 
           {showCustomFood && (
@@ -670,6 +723,20 @@ export default function NutritionView({
       ) : (
         /* CORPO & SAÚDE */
         <div className="space-y-4">
+          <GutHealthCard
+            selectedDate={selectedDate}
+            onChangeDate={setSelectedDate}
+            nutritionLogs={nutritionLogs}
+            nutritionGoals={nutritionGoals}
+            waterByDate={waterByDate}
+            history={history}
+            cardioLogs={cardioLogs}
+            bodyMetrics={bodyMetrics}
+            gutNotesByDate={gutNotesByDate}
+            currentWeightKg={latestWeightKg}
+            onUpdateGutNote={onUpdateGutNote}
+          />
+
           {firstBody && latestBody && (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-4">
@@ -836,6 +903,7 @@ export default function NutritionView({
         <EditNutritionModal
           log={editingLog}
           allFoods={allFoods}
+          onAddCustomFood={onAddCustomFood}
           onSave={(updated) => {
             onUpdateNutritionLog(updated);
             setEditingLog(null);
@@ -850,11 +918,13 @@ export default function NutritionView({
 function EditNutritionModal({
   log,
   allFoods,
+  onAddCustomFood,
   onSave,
   onClose,
 }: {
   log: NutritionLog;
   allFoods: FoodItem[];
+  onAddCustomFood: (food: FoodItem) => void;
   onSave: (updated: NutritionLog) => void;
   onClose: () => void;
 }) {
@@ -936,18 +1006,18 @@ function EditNutritionModal({
 
         <div>
           <label className="block text-[11px] text-slate-400 mb-1">Alimento</label>
-          <select
-            value={foodId}
-            onChange={(e) => setFoodId(e.target.value)}
-            className="w-full h-10 bg-slate-950 border border-slate-700 rounded-xl px-3 text-xs text-white focus:outline-none focus:border-emerald-500"
-          >
-            {!selectedFood && <option value={log.foodId}>{log.foodName}</option>}
-            {allFoods.map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.name} ({f.measureLabel})
-              </option>
-            ))}
-          </select>
+          <FoodSearchInput
+            foods={allFoods}
+            selectedFoodId={foodId}
+            selectedFoodLabel={log.foodName}
+            compact
+            onSelectFood={(food, fromOnline) => {
+              if (fromOnline && !allFoods.some((f) => f.id === food.id)) {
+                onAddCustomFood(food);
+              }
+              setFoodId(food.id);
+            }}
+          />
         </div>
 
         <div>
